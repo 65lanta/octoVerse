@@ -1,0 +1,129 @@
+#!/bin/zsh
+set -u
+
+VERSION="2.1.0"
+BUNDLE_ID="net.octolabs.octoverse65lanta"
+CONTENTS="${0:A:h:h}"
+APP_ROOT="$CONTENTS/Resources/app"
+SERVER="$APP_ROOT/server.pl"
+LIFECYCLE="$APP_ROOT/lifecycle.sh"
+DATA_ROOT="$HOME/Library/Application Support/$BUNDLE_ID"
+LOG_ROOT="$HOME/Library/Logs/$BUNDLE_ID"
+BOOT_LOG="$LOG_ROOT/bootstrap.log"
+SERVER_LOG="$LOG_ROOT/server.log"
+LOCK_FILE="$DATA_ROOT/backend-owner.lock"
+ACTIVE_PORT_FILE="$DATA_ROOT/active-port"
+
+mkdir -p "$DATA_ROOT" "$LOG_ROOT"
+if [[ -f "$BOOT_LOG" ]] && [[ $(/usr/bin/stat -f%z "$BOOT_LOG" 2>/dev/null || print 0) -gt 2097152 ]]; then
+  /bin/mv -f "$BOOT_LOG" "$BOOT_LOG.previous" 2>/dev/null || true
+fi
+exec >>"$BOOT_LOG" 2>&1
+print "\n$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ') octoVerse bootstrap $VERSION"
+print "bundle: $CONTENTS"
+print "port policy: prefer 8081; safely fall back without touching unknown listeners"
+print "window host: dedicated Chrome/Edge app mode; Safari fallback"
+print "octobill: port 8080 is reserved and never inspected, signaled or changed"
+
+alert_failure() {
+  local reason="$1"
+  print "FAIL — $reason"
+  OCTO_ALERT="$reason\n\nLogs: $LOG_ROOT" /usr/bin/osascript <<'APPLESCRIPT' >/dev/null 2>&1 || true
+set messageText to system attribute "OCTO_ALERT"
+display alert "octoVerse could not open" message messageText as critical buttons {"show logs", "close"} default button "show logs"
+APPLESCRIPT
+  /usr/bin/open "$LOG_ROOT" >/dev/null 2>&1 || true
+  exit 1
+}
+
+for tool in /usr/bin/perl /usr/bin/curl /usr/bin/open /usr/bin/awk /bin/ps /bin/kill; do
+  [[ -x "$tool" ]] || alert_failure "Required macOS component is missing: $tool"
+done
+[[ -s "$SERVER" && -s "$LIFECYCLE" && -s "$APP_ROOT/public/index.html" ]] || alert_failure "The installed app is incomplete. Reinstall the complete 2.1.0 package."
+
+export OCTOVERSE_PORT=8081 OCTO_DATA_ROOT="$DATA_ROOT" OCTO_LOCK_FILE="$LOCK_FILE"
+source "$LIFECYCLE"
+
+health_json() { /usr/bin/curl -fsS --max-time 2 "http://127.0.0.1:$OCTO_PORT/api/health" 2>/dev/null; }
+health_is_current() {
+  local h="$(health_json || true)"
+  [[ "$h" == *'"app":"octoVerse"'* && "$h" == *'"appVersion":"2.1.0"'* && "$h" == *'"isolatedFromOctobill":true'* && "$h" == *"\"port\":$OCTO_PORT"* ]]
+}
+
+# Try the last verified port first, then the preferred and isolated fallback ports.
+typeset -a candidates
+candidates=()
+LAST_PORT="$(/usr/bin/awk -F '\t' '$1=="port"{print $2;exit}' "$LOCK_FILE" 2>/dev/null || true)"
+if [[ "$LAST_PORT" =~ ^[0-9]+$ ]] && (( LAST_PORT >= 1024 && LAST_PORT <= 65535 && LAST_PORT != 8080 )); then candidates+=("$LAST_PORT"); fi
+for candidate in 8081 18081 28081 38081; do
+  seen=0
+  for existing in "${candidates[@]}"; do [[ "$existing" == "$candidate" ]] && seen=1; done
+  (( seen )) || candidates+=("$candidate")
+done
+
+PORT=""
+REUSE=0
+for candidate in "${candidates[@]}"; do
+  octo_set_port "$candidate" || continue
+  owned_pid="$(octo_owned_listener_pid 2>/dev/null || true)"
+  if health_is_current && [[ -n "$owned_pid" ]]; then
+    PORT="$candidate"; REUSE=1
+    print "reusing verified octoVerse $VERSION backend pid $owned_pid on port $PORT"
+    break
+  fi
+  if [[ -n "$owned_pid" ]]; then
+    print "stopping verified stale octoVerse backend pid $owned_pid on port $candidate"
+    octo_stop_verified_pid "$owned_pid" || alert_failure "A verified older octoVerse backend could not be stopped safely."
+  fi
+  if octo_port_is_listening; then
+    print "port $candidate belongs to another process; leaving it untouched"
+    continue
+  fi
+  PORT="$candidate"
+  break
+done
+[[ -n "$PORT" ]] || alert_failure "All private octoVerse ports are occupied (8081, 18081, 28081, 38081). No unrelated process was stopped."
+
+octo_set_port "$PORT" || alert_failure "The selected private port is invalid."
+URL="http://127.0.0.1:$PORT"
+printf '%s\n' "$PORT" >"$ACTIVE_PORT_FILE.tmp.$$" && /bin/chmod 600 "$ACTIVE_PORT_FILE.tmp.$$" && /bin/mv -f "$ACTIVE_PORT_FILE.tmp.$$" "$ACTIVE_PORT_FILE"
+
+if (( ! REUSE )); then
+  TOKEN="octoverse-$VERSION-$$-$RANDOM-$RANDOM"
+  print "starting bundled macOS system-Perl backend on $URL"
+  OCTOVERSE_HOST="127.0.0.1" OCTOVERSE_PORT="$PORT" OCTOVERSE_APP_VERSION="$VERSION" OCTOVERSE_INSTANCE_TOKEN="$TOKEN" \
+    nohup /usr/bin/perl "$SERVER" --root "$APP_ROOT" --data "$DATA_ROOT" >>"$SERVER_LOG" 2>&1 &
+  SERVER_PID=$!
+  octo_write_lock "$SERVER_PID" "$TOKEN" "$VERSION" "$APP_ROOT" || alert_failure "Could not create the private backend ownership lock."
+
+  READY=0
+  for _ in {1..100}; do
+    H="$(health_json || true)"
+    if [[ "$H" == *'"app":"octoVerse"'* && "$H" == *'"appVersion":"2.1.0"'* && "$H" == *"\"instanceToken\":\"$TOKEN\""* && "$H" == *"\"port\":$PORT"* ]]; then READY=1; break; fi
+    if ! /bin/kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
+    /bin/sleep 0.1
+  done
+  [[ "$READY" == 1 ]] || alert_failure "The private octoVerse API did not become ready on port $PORT."
+fi
+
+print "PASS — private API ready on $URL"
+APP_URL="$URL/?appVersion=$VERSION"
+PWA_APP="$HOME/Applications/Chrome Apps.localized/octoVerse.app"
+if [[ -d "$PWA_APP" ]]; then
+  print "opening installed standalone OctoVerse web app with its canonical icon"
+  /usr/bin/open "$PWA_APP" >/dev/null 2>&1 || alert_failure "The installed standalone OctoVerse app could not open."
+elif [[ -d "/Applications/Google Chrome.app" ]]; then
+  PROFILE="$DATA_ROOT/chrome-app-profile-$VERSION"
+  mkdir -p "$PROFILE"
+  print "opening dedicated Google Chrome app window"
+  /usr/bin/open -na "Google Chrome" --args --app="$APP_URL" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-default-apps --window-size=1200,960 >/dev/null 2>&1 || alert_failure "Google Chrome could not open the octoVerse app window."
+elif [[ -d "/Applications/Microsoft Edge.app" ]]; then
+  PROFILE="$DATA_ROOT/edge-app-profile-$VERSION"
+  mkdir -p "$PROFILE"
+  print "opening dedicated Microsoft Edge app window"
+  /usr/bin/open -na "Microsoft Edge" --args --app="$APP_URL" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-default-apps --window-size=1200,960 >/dev/null 2>&1 || alert_failure "Microsoft Edge could not open the octoVerse app window."
+else
+  print "Chrome/Edge not found; opening Safari fallback"
+  /usr/bin/open -a Safari "$APP_URL" >/dev/null 2>&1 || alert_failure "Safari could not open octoVerse."
+fi
+print "PASS — interface launch requested"

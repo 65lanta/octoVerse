@@ -1,0 +1,4 @@
+OctoVarsity.ttf is the bundled DejaVu Serif Condensed Bold font, used only for the BEATS / GVNG / MUSIC leg labels.
+The DejaVu font license is included at:
+  octoVerse.app/Contents/Resources/app/public/assets/OctoVarsity-LICENSE.txt
+and in the matching source tree.

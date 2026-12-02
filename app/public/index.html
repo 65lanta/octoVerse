@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; img-src 'self' file: data:; media-src 'self' file: blob:; connect-src 'self' http://127.0.0.1:8081 http://127.0.0.1:18081 http://127.0.0.1:28081 http://127.0.0.1:38081; object-src 'none';">
+  <title>octoverse · 65lanta</title>
+  <link rel="icon" type="image/png" href="./assets/octogvng-mark-white.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./visual-flat.css">
+  <link rel="stylesheet" href="./octoverse-contour.css">
+  <link rel="stylesheet" href="./octoverse-contour-surface.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="machine-shell" id="app-shell">
+    <img class="canonical-wordmark canonical-wordmark-top" src="./assets/octogvng-wordmark-arched.png" alt="OCTOGVNG">
+    <img class="canonical-body" src="./assets/octogvng-mark-white.png" alt="">
+    <img class="canonical-wordmark canonical-wordmark-bottom" src="./assets/atlanta-wordmark-arched.png" alt="ATLANTA">
+    <img src="./assets/octogvng-mark-white.png" alt="" class="oversize-brand" aria-hidden="true">
+    <header class="machine-head">
+      <div class="brand-lockup">
+        <img src="./assets/octogvng-mark-white.png" alt="octogvng" class="brand-mark">
+        <span class="brand-copy"><b>OctoVerse</b><small>by OctoGVNG</small></span>
+      </div>
+      <div class="machine-title"><span id="contour-screen-label">MUSIC</span><b>OCTOVERSE / 65LANTA</b></div>
+      <div class="head-tools">
+        <button class="hardware-toggle" id="contour-session-toggle" type="button" aria-pressed="false" aria-label="Flip up to start a session"><span class="toggle-copy"><span class="on">START</span><span class="off">END</span></span><span class="toggle-slot" aria-hidden="true"></span></button>
+        <button class="status-key session-context-key" id="session-workspace-button"><span id="session-workspace-label">Start session</span></button>
+        <button class="status-key" id="storage-button"><i class="status-dot" id="storage-dot"></i><span id="storage-chip-text">pcloud</span></button>
+        <button class="square-key" id="settings-button" aria-label="path setup">⚙</button>
+      </div>
+    </header>
+
+    <div class="machine-status" aria-label="system status">
+      <span><i class="led live"></i> local</span>
+      <span>port 8081</span>
+      <span class="status-marquee">downloads → session → song → version → octoverse</span>
+      <time id="machine-clock">65lanta</time>
+    </div>
+
+    <main id="main-content" tabindex="-1">
+      <div class="octo-readout" aria-label="Current library state"><span><i>MODE</i><b id="contour-mode">MUSIC</b></span><span><i>STATE</i><b id="contour-state">PLAY READY</b></span><span><i>MATCH</i><b id="contour-match">86%</b></span><span><i>SESSION</i><b id="contour-session-state">SESSION IDLE</b></span><span class="readout-verb"><i>ACTION</i><b id="contour-verb">PLAY</b></span></div>
+      <section id="sessions-view" class="view">
+        <div class="view-titlebar"><span class="window-number">03</span><div><small>Recording workspace</small><h1>Sessions</h1></div><span class="mode-tag">Ready</span></div>
+
+        <div id="idle-session">
+          <section class="transport-panel session-launcher">
+            <div class="transport-display">
+              <span class="display-label">Current room</span>
+              <div class="display-main"><b>Ready when you are.</b><em>65lanta</em></div>
+              <div class="meter" aria-hidden="true">▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯</div>
+              <div class="display-sub"><span>beat intake <b id="session-intake-status">downloads</b></span><span>vault <b id="inline-storage">checking…</b></span></div>
+            </div>
+            <div class="transport-controls" aria-label="session transport">
+              <button class="transport-key dim" disabled>◀◀</button>
+              <button class="transport-key dim" disabled>■</button>
+              <button id="show-start-form" class="transport-key play">▶</button>
+              <button class="launch-copy" id="show-start-copy"><b>Start session</b><small>Choose the artist, beat, and room</small></button>
+            </div>
+          </section>
+
+          <form id="start-session-form" class="computer-window session-form hidden">
+            <div class="window-bar"><span>new_session.ctx</span><button type="button" id="cancel-start">×</button></div>
+            <div class="form-body">
+              <label>artist<input name="artist" value="Raq Baby" required></label><input type="hidden" id="session-project" name="project"><input type="hidden" id="session-canonical-record-id" name="canonicalRecordId"><input type="hidden" id="session-canonical-session-id" name="canonicalSessionId">
+              <label>song<input name="song" placeholder="untitled — nightshift"></label>
+              <div class="form-grid"><label>beat<input id="session-beat" name="beat" value="NIGHTSHIFT"><input type="hidden" id="session-beat-path" name="beatPath"></label><label>beat source<select id="session-beat-asset" name="beatAsset"><option>MP3</option><option>M4A</option><option>WAV 24-bit / 48 kHz</option><option>WAV 32-bit float / 48 kHz</option><option>Unknown</option></select></label></div>
+              <div class="form-grid"><label>producer<input id="session-producer" name="producer" value="65lanta" required></label><label>beat relationship<select id="session-beat-relationship" name="beatRelationship"><option value="available">available / downloads</option><option value="producer-target">producer targeted this artist</option><option value="octo-recommendation">octo recommendation</option></select></label></div>
+              <fieldset class="metadata-source-fields"><legend>producer metadata · canonical human entry</legend><div class="form-grid metadata-three"><label>bpm<input name="producerBpm" inputmode="decimal" placeholder="148"></label><label>key<input name="producerKey" placeholder="f#"></label><label>scale<input name="producerScale" placeholder="minor"></label></div><input type="hidden" name="producerSource" value="producer supplied · human entered"></fieldset>
+              <fieldset class="metadata-source-fields octo-analysis"><legend>octo audio analysis · separate</legend><div class="form-grid metadata-four"><label>bpm<input name="octoBpm" inputmode="decimal" placeholder="147.9"></label><label>key<input name="octoKey" placeholder="f#"></label><label>scale<input name="octoScale" placeholder="minor"></label><label>confidence<input name="octoConfidence" placeholder="92%"></label></div><input type="hidden" name="octoSource" value="octo audio analysis"></fieldset>
+              <label>engineer<input name="engineer" value="65lanta" required></label>
+              <label>65scammed session folder<select id="session-folder-select" name="sessionPath"><option value="">discovering /Volumes/65scammed/Artist and Lables/Raq Baby…</option></select><input type="hidden" id="session-ptx-path" name="ptxPath"></label>
+              <p class="system-note">starting does not open, edit, or close pro tools. octoverse watches only the selected session folder.</p>
+              <button class="command-key" type="submit">start session now ↵</button>
+            </div>
+          </form>
+
+          <section class="computer-window recent-window">
+            <div class="window-bar"><span>recent_sessions.log</span><small>local history</small></div>
+            <div class="compact-list">
+              <button class="compact-row"><span class="row-index">01</span><span class="row-main"><b>raq baby · no sleep</b><small>mix 7 delivered</small></span><span class="row-time">2h 14m</span></button>
+              <button class="compact-row"><span class="row-index">02</span><span class="row-main"><b>bally baby · untitled</b><small>3 drafts</small></span><span class="row-time">yesterday</span></button>
+            </div>
+          </section>
+        </div>
+
+        <div id="active-session" class="hidden">
+          <section class="transport-panel active-transport">
+            <button class="record-lamp unavailable" id="pro-tools-status" aria-label="pro tools status details"><i></i><span>pro tools</span><small id="pro-tools-status-copy">checking</small></button>
+            <div class="transport-display"><span class="display-label">artist / song</span><div class="display-main"><b id="active-artist">raq baby</b><em id="active-song">untitled</em></div><div class="meter hot">▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯</div></div>
+            <div class="counter"><span>session time</span><b id="session-timer">00:00:00</b></div>
+            <button id="end-session" class="end-key">review + end</button>
+          </section>
+
+          <div class="rack-grid">
+            <div class="rack-cell"><span>project</span><b id="active-project">unassigned</b></div>
+            <div class="rack-cell"><span>engineer</span><b id="active-engineer">65lanta</b></div>
+            <div class="rack-cell"><span>beat</span><b id="active-beat">nightshift</b></div>
+            <div class="rack-cell source-cell" id="source-cell"><span>source</span><b id="active-source">mp3</b><small id="source-detail"></small></div>
+            <div class="rack-cell"><span>beats auditioned / used</span><b id="session-beat-activity">0 / 0</b><small>session activity</small></div>
+            <div class="rack-cell"><span>new downloads</span><b id="session-download-count">0</b><small>detected this session</small></div>
+            <div class="rack-cell"><span>bounces today</span><b id="session-bounce-count">0</b><small>local + delivered</small></div>
+            <div class="rack-cell"><span>storage</span><b id="active-storage">checking…</b><small>pcloud headroom</small></div>
+          </div>
+          <section class="computer-window session-beat-history"><div class="window-bar"><span>session beats</span><small>auditioned history vs selected/preserved</small></div><div id="active-session-beats" class="session-beat-history-list"><div class="empty-state">No beats associated with this session yet.</div></div></section>
+          <section class="computer-window pt-bridge-panel"><div class="window-bar"><span>beat_metadata.provenance + pro_tools.bridge</span><span id="pro-tools-version">version checking</span></div><div class="pt-bridge-body metadata-provenance"><div><span>producer · canonical human entry</span><b id="producer-meta-display">not supplied</b><small id="producer-meta-source">stored separately</small><button id="confirm-producer-key" class="outline-key" disabled>confirm producer key</button></div><div><span>octo · audio analysis</span><b id="octo-meta-display">not analyzed</b><small id="octo-meta-source">confidence not available</small><button id="confirm-octo-key" class="outline-key" disabled>confirm octo key</button></div><div id="metadata-agreement-card"><span>producer ↔ octo comparison</span><b id="metadata-agreement">incomplete</b><small id="metadata-conflicts">both sources remain preserved</small><button id="apply-beat-bpm" class="outline-key" disabled>apply confirmed bpm to pro tools</button></div><div><span>mixed in key studio · beat-folder track</span><b id="mik-key-display">verification unavailable</b><small id="mik-key-source">third source remains separate</small><button id="confirm-mik-key" class="outline-key" disabled>confirm mixed in key result</button></div><div><span>confirmed session key</span><b id="confirmed-key-display">not confirmed</b><small id="key-disagreement">choose producer, octo, or mixed in key deliberately</small><button id="assist-key-handoff" class="outline-key" disabled>auto-key → auto-tune handoff</button></div><p id="pt-capability-note">producer metadata, octo analysis, mixed in key verification, and final engineer confirmation are separate provenance records. none overwrites another.</p></div></section>
+
+          <section class="computer-window watcher-card">
+            <div class="window-bar"><span>65scammed://bounced files</span><span id="watcher-badge" class="watcher-badge">not selected</span></div>
+            <div class="window-body"><p>watching the chosen session under <code>/Volumes/65scammed/Artist and Lables/&lt;artist&gt;</code>. a file appears after its size stops changing.</p><div class="watcher-actions"><button id="choose-session-folder" class="command-key small">change session folder</button><label class="outline-key">add bounce manually<input id="manual-bounce-input" type="file" multiple accept="audio/*,.wav,.mp3,.m4a" hidden></label></div><div id="watched-path" class="watched-path"></div></div>
+          </section>
+
+          <div class="session-focus-grid">
+            <section class="computer-window artist-workspace"><div class="window-bar"><span id="focused-artist-label">artist workspace</span><span id="artist-profile-links" class="artist-profile-links"></span></div><div class="workspace-toolbar"><div class="workspace-tabs"><button class="active" data-session-pane="catalog">catalog</button><button data-session-pane="beats">beats</button></div><label>⌕ <input id="session-workspace-search" placeholder="search this artist's session workspace…"></label></div><div id="session-catalog-pane" class="session-pane active"><div id="session-catalog-list" class="session-media-list"><div class="empty-state">loading accessible catalog…</div></div></div><div id="session-beats-pane" class="session-pane"><div class="beat-legend"><span class="producer-target">producer target</span><span class="octo-rec">octo recommendation</span><span class="available">available</span></div><div id="session-beat-list" class="session-media-list"><div class="empty-state">loading beats for this artist…</div></div></div></section>
+            <section class="computer-window bounce-section"><div class="window-bar"><span>today's bounces</span><small><b id="bounce-selection-count">0 selected</b> · local until session delivery</small></div><div id="bounce-list" class="bounce-list"><div class="empty-state">no completed bounces detected during this session yet.</div></div></section>
+          </div>
+          <section class="computer-window event-section"><div class="window-bar"><span>session notes + history</span><small>local audit trail</small></div><form id="session-note-form" class="session-note-form"><input id="session-note-input" placeholder="Add a session note…"><button>Add note</button></form><div id="session-events"></div></section>
+        </div>
+      </section>
+
+      <section id="records-view" class="view active">
+        <div class="view-titlebar"><span class="window-number">01</span><div><small>Artists, projects, beats, and producers</small><h1>Library</h1></div><button id="refresh-intake" class="mode-tag button-tag">Refresh</button></div>
+        <div class="collection-layout unified-collection-layout">
+          <aside class="collection-sidebar unified-sidebar" aria-label="Library shortcuts">
+            <details open class="section-root records-section"><summary><b>Records</b><span>8</span></summary>
+              <button class="sidebar-all active" data-collection-mode="records" data-library-filter="all">All records</button>
+              <details open class="tree-root labels-tree"><summary>Labels</summary>
+                <details open class="tree-label-group"><summary>Alamo <span>6</span></summary>
+                  <span class="tree-label">Artists</span>
+                  <details open class="tree-artist"><summary>Raq Baby <span>4</span></summary><span class="tree-label">Projects</span><button data-library-filter="project:Young N Turnt">Young N Turnt</button><button data-library-filter="project:Possible Singles">Possible Singles</button><span class="tree-label">Beats</span><button data-artist-beats="Raq Baby">Raq Baby beats</button></details>
+                  <details class="tree-artist"><summary>Bally Baby <span>2</span></summary><span class="tree-label">Projects</span><button data-library-filter="project:Street Files">Street Files</button><span class="tree-label">Beats</span><button data-artist-beats="Bally Baby">Bally Baby beats</button></details>
+                </details>
+                <details class="tree-label-group"><summary>Octo Labs <span>2</span></summary>
+                  <span class="tree-label">Artists</span>
+                  <details class="tree-artist"><summary>Demo Artist <span>2</span></summary><span class="tree-label">Projects</span><button data-library-filter="project:Interface Test">Interface Test</button><span class="tree-label">Beats</span><button data-artist-beats="Demo Artist">Demo Artist beats</button></details>
+                </details>
+              </details>
+              <details class="tree-root record-producer-tree"><summary>Producer filter</summary><button data-library-filter="producer:65lanta">65lanta</button><button data-library-filter="producer:Kiebii">Kiebii</button><button data-library-filter="producer:Procision">Procision</button><button data-library-filter="producer:Slice">Slice</button><button data-library-filter="producer:Melo Mason">Melo Mason</button></details>
+              <details class="tree-root category-tree"><summary>Music type</summary><span class="tree-label">Melodic</span><button data-library-filter="classification:Melodic">Show only</button><button data-library-filter="exclude-classification:Melodic">Exclude</button><span class="tree-label">Turnt</span><button data-library-filter="classification:Turnt">Show only</button><button data-library-filter="exclude-classification:Turnt">Exclude</button><span class="tree-label">Mood</span><button data-library-filter="mood:Dark">Dark</button><button data-library-filter="mood:Focused">Focused</button><button data-library-filter="mood:High energy">High energy</button><details class="deep-tags"><summary>Detailed tags</summary><button data-library-filter="genre:Trap">Genre · Trap</button><button data-library-filter="vibe:Night drive">Vibe · Night drive</button></details></details>
+            </details>
+            <details class="section-root beats-section"><summary><b>Beats</b><span id="beat-total">3</span></summary>
+              <button class="sidebar-all" data-collection-mode="beats" data-beat-filter="all">All beats</button>
+              <details open class="tree-root beats-tree"><summary>Producers</summary>
+                <details open class="tree-producer-group"><summary>OctoGVNG</summary><button data-beat-filter="producer:65lanta">65lanta</button><button data-beat-filter="producer:Kiebii">Kiebii</button><button data-beat-filter="producer:Procision">Procision</button></details>
+                <details open class="tree-producer-group"><summary>Community</summary><button data-beat-filter="producer:Slice">Slice</button><button data-beat-filter="producer:Melo Mason">Melo Mason</button><button data-beat-filter="producer:Unassigned">Unassigned</button></details>
+              </details>
+              <details class="tree-root category-tree"><summary>Music type</summary><span class="tree-label">Melodic</span><button data-beat-filter="classification:Melodic">Show only</button><button data-beat-filter="exclude-classification:Melodic">Exclude</button><span class="tree-label">Turnt</span><button data-beat-filter="classification:Turnt">Show only</button><button data-beat-filter="exclude-classification:Turnt">Exclude</button><span class="tree-label">Mood</span><button data-beat-filter="mood:Dark">Dark</button><button data-beat-filter="mood:Focused">Focused</button><button data-beat-filter="mood:High energy">High energy</button><details class="deep-tags"><summary>Detailed tags</summary><button data-beat-filter="genre:Trap">Genre · Trap</button><button data-beat-filter="vibe:Night drive">Vibe · Night drive</button></details></details>
+            </details>
+          </aside>
+
+          <section id="records-console" class="library-console metadata-console collection-console active">
+            <div class="library-toolbar"><span>Records</span><div class="collection-search"><label>⌕ <input id="library-search" placeholder="Search records and metadata…"></label><span class="search-mode-controls"><label class="metadata-search-toggle"><input id="library-search-metadata" type="checkbox" checked> Include metadata</label><label class="metadata-search-toggle"><input id="library-title-only" type="checkbox"> Title only</label></span></div><span class="toolbar-actions"><button id="library-clear-filter">Clear</button><button id="session-history-button">History</button><button class="start-context-session" data-start-session-context="current">Start session</button></span></div>
+            <div class="metadata-head library-metadata-grid"><span></span><button data-library-sort="title">Title</button><button data-library-sort="artist">Artist</button><button data-library-sort="project">Project</button><button data-library-sort="producer">Producer</button><button data-library-sort="bpm">BPM</button><button data-library-sort="key">Key</button><button data-library-sort="genre">Genre</button><button data-library-sort="version">Version</button><button data-library-sort="updated">Updated</button><span></span></div>
+            <div id="library-list" class="metadata-list"></div>
+            <div class="library-status"><span id="library-visible-count">8 records visible</span><span>Artist → Project → Record</span></div>
+          </section>
+
+          <section id="beats-console" class="library-console metadata-console collection-console hidden">
+            <div class="library-toolbar"><span>Beats</span><div class="collection-search"><label>⌕ <input id="beat-search" placeholder="Try “play me melodic beats”…"></label><span class="search-mode-controls"><label class="metadata-search-toggle"><input id="beat-search-metadata" type="checkbox" checked> Include metadata</label><label class="metadata-search-toggle"><input id="beat-title-only" type="checkbox"> Title only</label></span></div><span class="toolbar-actions"><span id="intake-badge" class="watcher-badge">checking</span><button class="start-context-session" data-start-session-context="current">Start session</button></span></div>
+            <div class="metadata-head beat-metadata-grid"><span></span><button data-beat-sort="title">Title</button><button data-beat-sort="producer">Producer</button><button data-beat-sort="targetArtist">Artist</button><button data-beat-sort="bpm">BPM</button><button data-beat-sort="key">Key</button><button data-beat-sort="mood">Mood</button><button data-beat-sort="format">Format</button><button data-beat-sort="source">Source</button><button data-beat-sort="modified">Modified</button><span></span></div>
+            <div id="beat-intake-list" class="metadata-list"><div class="empty-state">Loading beat metadata…</div></div>
+            <div class="library-status"><span id="beat-visible-count">0 beats visible</span><span>Producer → Beat</span></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="people-view" class="view">
+        <div class="people-heading">
+          <div><small>YOUR MUSIC NETWORK</small><h1>People</h1><p id="people-heading-copy">Loading the directory from pCloud…</p></div>
+          <button id="add-directory-entry" class="people-primary-action">＋ Add person</button>
+        </div>
+
+        <div class="people-source-strip">
+          <span><i></i><b id="people-source-state">Connecting metadata</b></span>
+          <span id="user-data-status">Reading octoverse-sync…</span>
+          <button id="load-user-data">Refresh</button>
+        </div>
+
+        <section class="people-overview" aria-label="Directory group filters">
+          <button class="active all-visible" data-directory-visibility="all" aria-pressed="true"><span>All people</span><strong data-directory-count="all">0</strong><small>Complete directory</small></button>
+          <button class="active" data-directory-visibility="octogvng" aria-pressed="true"><span>OctoGVNG</span><strong data-directory-count="octogvng">0</strong><small>Core producers</small></button>
+          <button class="active" data-directory-visibility="ar" aria-pressed="true"><span>A&amp;Rs</span><strong data-directory-count="ar">0</strong><small>Industry contacts</small></button>
+          <button class="active" data-directory-visibility="artist" aria-pressed="true"><span>Artists</span><strong data-directory-count="artist">0</strong><small>Label relationships</small></button>
+          <button class="active" data-directory-visibility="producerverse" aria-pressed="true"><span>ProducerVerse</span><strong data-directory-count="producerverse">0</strong><small>Producer database</small></button>
+        </section>
+
+        <section class="people-directory">
+          <div class="people-directory-tools">
+            <label class="people-search">⌕ <input id="directory-search" placeholder="Search names, labels, contacts, PROs, publishers…"></label>
+            <div id="directory-visibility-filters" class="supporting-filters" aria-label="Supporting directory filters">
+              <span>Also show</span>
+              <button class="active" data-directory-visibility="label" aria-pressed="true">Labels <b data-directory-count="label">0</b></button>
+              <button class="active" data-directory-visibility="engineer" aria-pressed="true">Engineers <b data-directory-count="engineer">0</b></button>
+              <button class="active" data-directory-visibility="sync" aria-pressed="true">Sync <b data-directory-count="sync">0</b></button>
+              <button class="active" data-directory-visibility="music_supervisor" aria-pressed="true">Music supervisors <b data-directory-count="music_supervisor">0</b></button>
+            </div>
+          </div>
+          <div class="directory-column-head"><span>Person / company</span><span>Relationship</span><span>Contact</span><span>Source</span><span></span></div>
+          <div id="directory-list" class="directory-list grouped-directory-list"></div>
+        </section>
+
+        <details class="people-data-tools">
+          <summary><span>Data setup &amp; imports</span><small>Producer spreadsheet, Octobill snapshot, and manual saves</small></summary>
+          <div class="people-data-tools-grid">
+            <section><h2>Producer database</h2><p>Import XLSX, CSV, or JSON. OctoGVNG remains separate from the wider ProducerVerse.</p><div class="data-tool-actions"><label class="outline-key">Import producer database<input id="producer-import-file" type="file" accept=".xlsx,.json,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,text/csv" hidden></label><button id="save-producerverse-data" class="outline-key">Save ProducerVerse</button></div><div id="producer-import-status" class="import-status">Producer metadata will load from octoverse-sync.</div></section>
+            <section><h2>People snapshot</h2><p>Import artists and labels once from Octobill without linking invoices, rates, banking, or payment history.</p><div class="data-tool-actions"><label class="outline-key">Choose Octobill snapshot<input id="octobill-import-file" type="file" accept=".json,application/json" hidden></label><button id="save-people-snapshot" class="outline-key">Save People</button></div><div id="octobill-import-status" class="import-status">Octobill remains independent on OneDrive.</div></section>
+          </div>
+        </details>
+      </section>
+
+      <section id="octo-view" class="view">
+        <div class="view-titlebar"><span class="window-number">04</span><div><small>octoVerse Integrated Delivery System</small><h1>Octo</h1></div><img src="./assets/octogvng-mark-white.png" alt="OctoGVNG" class="title-mark"></div>
+        <div class="octo-layout">
+          <section class="computer-window terminal-window">
+            <div class="window-bar"><span>octo://65lanta</span><span class="terminal-live"><i></i> ready</span></div>
+            <div id="octo-thread" class="octo-thread" aria-live="polite"><div class="octo-message assistant"><span>octo&gt;</span> ask “session status,” “did the wav arrive?”, “show storage,” or “what bounced?”</div></div>
+            <form id="octo-form" class="command-form"><span>65lanta&gt;</span><input id="octo-input" placeholder="type a session command…" autocomplete="off"><button>run ↵</button></form>
+          </section>
+          <section class="computer-window boop-card">
+            <div class="window-bar"><span>boop.radio</span><span class="terminal-live"><i></i> 4 online</span></div>
+            <div class="online-people"><span><i></i>slice</span><span><i></i>kiebii</span><span><i></i>procision</span><span><i></i>raq baby</span></div>
+            <div class="audience-toggle"><button class="active" data-audience="gvng">octogvng only</button><button data-audience="everyone">everyone online</button></div>
+            <button id="boop-button" class="boop-button"><span>boop</span><small>hold to talk</small></button><p id="boop-status" class="boop-status">private to octogvng by default</p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <nav class="contour-leg-nav" aria-label="octoVerse areas">
+      <button class="octo-leg" type="button" data-area="beats" data-number="01" aria-pressed="false"><span>BEATS</span><small>FIND / STACK</small></button>
+      <button class="octo-leg" type="button" data-area="gvng" data-number="02" aria-pressed="false"><span>GVNG</span><small>CHAT / BOOP</small></button>
+      <button class="octo-leg active" type="button" data-area="music" data-number="03" aria-pressed="true"><span>MUSIC</span><small>PLAY / BUILD</small></button>
+    </nav>
+
+    <section id="global-player" class="global-player" aria-label="Global audio player">
+      <div class="global-track"><span><small id="global-player-context">Global player</small><b id="global-player-title">Nothing playing</b><em id="global-player-meta">Choose any song or beat</em></span></div>
+      <div class="global-controls" aria-label="Playback controls">
+        <button id="global-prev" class="silhouette-control previous" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h3v16H4zM8 12 20 4v16z"/></svg></button>
+        <button id="global-play" class="silhouette-control global-play" aria-label="Play" title="Play or pause"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3 21 12 5 21z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>
+        <button id="global-next" class="silhouette-control next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 12 8L4 20zM17 4h3v16h-3z"/></svg></button>
+      </div>
+      <div class="global-actions" aria-label="Track actions">
+        <button id="global-download" class="silhouette-control action-download" aria-label="Download current track" title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v9h4l-6 7-6-7h4zM4 20h16v2H4z"/></svg><span>Download</span></button>
+        <button id="global-like" class="silhouette-control action-like" aria-label="Like current track" aria-pressed="false" title="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.5 12.8C-1.5 7.7 2.2 2.1 7 3.1c2.2.4 3.7 2 5 3.5 1.3-1.5 2.8-3.1 5-3.5 4.8-1 8.5 4.6 3.5 9.7z"/></svg><span>Like</span></button>
+        <button id="global-note" class="silhouette-control action-note" aria-label="Add note to current track" title="Add Note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v14H4zm11 1.8V8h3.2zM7 11h10v2H7zm0 4h10v2H7z"/><path d="M18 15h2v6h-2zm-2 2h6v2h-6z"/></svg><span>Add Note</span></button>
+      </div>
+      <div class="global-timeline"><span id="global-elapsed">0:00</span><input id="global-progress" type="range" min="0" max="100" value="0" aria-label="Playback position"><span id="global-duration">0:00</span></div>
+      <button id="shortcut-settings" class="shortcut-settings">Shortcuts</button>
+      <audio id="global-audio" preload="metadata"></audio>
+    </section>
+    <nav class="machine-nav" aria-label="primary navigation">
+      <button class="nav-item active" data-view="records"><b>Library</b></button>
+      <button class="nav-item" data-view="people"><b>People</b></button>
+      <button class="nav-item octo-nav" data-view="octo"><img src="./assets/octogvng-mark-white.png" alt=""><b>Octo</b></button>
+    </nav>
+  </div>
+
+  <div id="storage-drawer" class="drawer" aria-hidden="true"><button class="drawer-backdrop" data-close-drawer aria-label="close"></button><aside class="drawer-panel" role="dialog" aria-modal="true"><div class="drawer-heading"><div><small>physical file vault</small><h2>pcloud capacity</h2></div><button data-close-drawer>×</button></div><div id="storage-content"></div><button id="refresh-storage" class="command-key">refresh capacity</button><p class="security-note">pcloud drive / octoverse is the visible storage root. octobill storage is never reused.</p></aside></div>
+
+  <div id="settings-drawer" class="drawer" aria-hidden="true"><button class="drawer-backdrop" data-close-settings aria-label="close"></button><aside class="drawer-panel" role="dialog" aria-modal="true"><div class="drawer-heading"><div><small>editable local paths</small><h2>path setup</h2></div><button data-close-settings>×</button></div><form id="settings-form" class="session-form path-form"><div class="form-body"><label>beat intake<input name="beatIntakePath" class="preserve-case" placeholder="~/Downloads"></label><label>recording sessions root<input name="artistsRootPath" class="preserve-case" placeholder="/Volumes/65scammed/Artist and Lables"></label><label>pcloud canonical OctoVerse root<input name="pcloudRootPath" class="preserve-case" placeholder="~/pCloud Drive/OCTOVERSE"></label><p class="system-note">pCloud is the canonical OctoVerse root for music, portable library state, People, and ProducerVerse. Octobill keeps its existing OneDrive billing/client storage and is not connected live.</p><button class="command-key" type="submit">save paths ↵</button></div></form><div class="portable-sync-card"><b>pCloud canonical OctoVerse library</b><p>Music, preserved beats, delivered songs, and portable library state use the pCloud OCTOVERSE root. Local ports, cache/application state, active sessions, shortcuts, and this Mac's path mappings remain machine-specific.</p><div class="portable-sync-actions"><button id="pull-portable-state" class="outline-key">Pull shared state</button><button id="publish-portable-state" class="outline-key">Publish this Mac</button></div><small id="portable-sync-status">Checking pCloud shared state…</small></div><div class="portable-sync-card"><b>Independent People + ProducerVerse</b><p>People and ProducerVerse use compatible UUID-based schemas under the pCloud OctoVerse metadata area. Records imported from Octobill retain source references for a possible future merge, but no live or two-way link is active.</p><div class="portable-sync-actions"><button id="load-user-data-settings" class="outline-key">Reload People + ProducerVerse</button><button id="save-people-data" class="outline-key">Save People</button><button id="save-producerverse-data-settings" class="outline-key">Save ProducerVerse</button></div><small id="user-data-status">Checking pCloud metadata…</small></div><div class="standalone-install"><b>Dock icon</b><p>The current launcher uses Chrome app mode. Install the standalone web app once to get the canonical OctoVerse icon and its own Dock entry.</p><button id="install-standalone" class="outline-key full" disabled>Standalone install unavailable</button></div><div id="settings-status"></div></aside></div>
+  <div id="artist-picker-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-artist-picker aria-label="cancel"></button><section class="artist-picker computer-window" role="dialog" aria-modal="true" aria-labelledby="artist-picker-title"><div class="window-bar"><span>start_session.artist</span><button data-close-artist-picker>×</button></div><div class="artist-picker-body"><div id="artist-pick-panel"><small>step 01</small><h2 id="artist-picker-title">who's here?</h2><button id="show-add-artist" class="add-artist-key"><b>＋ add artist</b><span>first session / empty catalog</span></button><label class="artist-search">⌕ <input id="artist-picker-search" placeholder="find artist…"></label><div id="artist-picker-list" class="artist-picker-list"><div class="empty-state">loading artist folders…</div></div></div><form id="add-artist-form" class="add-artist-form hidden"><button type="button" id="back-to-artist-picker" class="text-key">← existing artists</button><small>new artist · minimal setup</small><h2>add artist</h2><label>artist name<input id="new-artist-name" name="name" required placeholder="artist name"></label><div class="optional-connect"><label>apple music <span>optional</span><div class="inline-input"><input id="apple-music-term" placeholder="search apple music artist"><button type="button" id="search-apple-music">search</button></div></label><div id="apple-music-results" class="apple-music-results"><p>name alone is enough. apple music is never auto-selected.</p></div><label>instagram <span>optional</span><input name="instagram" placeholder="@handle or instagram.com/profile"></label></div><button class="command-key" type="submit">create artist + continue</button></form></div></section></div>
+  <div id="end-session-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-end-dialog aria-label="return to session"></button><section class="end-review computer-window" role="dialog" aria-modal="true" aria-labelledby="end-review-title"><div class="window-bar"><span>end_session.review</span><button data-close-end-dialog>×</button></div><div class="end-review-body"><small>final handoff</small><h2 id="end-review-title">review today's bounces</h2><p>only checked bounces will leave this mac. unselected drafts stay local and undistributed. close the active pro tools session before delivery so today’s tracked session folders can be organized safely.</p><div id="end-review-list" class="end-review-list"></div><div class="delivery-route"><span>selected versions → canonical song object</span><span>artist + authorized a&r → octoverse inbox</span><span>recipient notifications → octoverse outbox</span><span>today’s inactive sessions → relationship-based folder + .ptx names</span></div><div id="organization-results" class="organization-results hidden"></div><button id="deliver-end-session" class="command-key deliver-final">deliver selected + end session</button><button id="retry-organization" class="outline-key full hidden">retry safe session organization</button><button id="end-without-delivery" class="outline-key full">end without delivery</button><button class="text-key" data-close-end-dialog>return to session review</button></div></section></div>
+  <div id="shortcut-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-shortcuts aria-label="close shortcut settings"></button><section class="shortcut-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="shortcut-title"><div class="window-bar"><span>playback.shortcuts</span><button data-close-shortcuts>×</button></div><div class="shortcut-body"><small>Global playback</small><h2 id="shortcut-title">Map your controls</h2><p>Click an assignment, then press a keyboard key or mouse button. Mouse mappings work while OctoVerse is focused.</p><div class="shortcut-list"><label>Play / pause <button data-capture-shortcut="toggle" id="shortcut-toggle">Space</button></label><label>Next <button data-capture-shortcut="next" id="shortcut-next">N</button></label><label>Previous <button data-capture-shortcut="previous" id="shortcut-previous">P</button></label></div><button id="reset-shortcuts" class="outline-key full">Reset defaults</button></div></section></div>
+  <div id="project-browser-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-project-browser aria-label="close project browser"></button><section class="browser-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="project-browser-title"><div class="window-bar"><span>existing.projects</span><button data-close-project-browser>×</button></div><div class="browser-dialog-body"><small id="project-browser-context">Add to existing project</small><h2 id="project-browser-title">Choose a tape or project</h2><label class="browser-search">⌕ <input id="project-browser-search" placeholder="Search artists, producers, labels, tapes…"></label><div id="project-browser-list" class="browser-list"></div></div></section></div>
+  <div id="producer-credit-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-producer-credits aria-label="close producer credits"></button><section class="browser-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="producer-credit-title"><div class="window-bar"><span>record.producer_credits</span><button data-close-producer-credits>×</button></div><form id="producer-credit-form" class="browser-dialog-body"><small id="producer-credit-source">Manual producer credits</small><h2 id="producer-credit-title">Producer credits</h2><input type="hidden" id="producer-credit-record-id"><label class="credit-field">Main Producer <span>Primary point of contact</span><input id="main-producer-input" required placeholder="Main producer"></label><div class="credit-field"><span>Additional Producers <small>Each credit stays separate</small></span><div id="additional-producer-list" class="credit-chip-list"></div><div class="inline-credit-add"><input id="additional-producer-input" placeholder="Add another producer"><button type="button" id="add-additional-producer">＋</button></div></div><button type="submit" class="command-key full">Save producer credits</button><button type="button" id="inherit-beat-credits" class="outline-key full">Use linked Beat credits</button></form></section></div>
+  <div id="versions-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-versions aria-label="close versions"></button><section class="browser-dialog versions-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="versions-title"><div class="window-bar"><span>playable.versions</span><button data-close-versions>×</button></div><div class="browser-dialog-body"><small>Version = deliverable type · Revision = iteration of that version</small><h2 id="versions-title">Versions</h2><p id="versions-context" class="versions-context"></p><div id="versions-list" class="versions-list"></div></div></section></div>
+  <div id="category-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-categories aria-label="close categorization editor"></button><section class="browser-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="category-title"><div class="window-bar"><span>octo.music_categorization</span><button data-close-categories>×</button></div><form id="category-form" class="browser-dialog-body"><small id="category-source">Octo automatic analysis</small><h2 id="category-title">Music type &amp; Mood</h2><p class="category-priority-note">Artist-facing browsing stays broad: Melodic or Turnt first, Mood second. Genre and Vibe remain detailed search tags. Your corrections are preserved.</p><input type="hidden" id="category-item-key"><label class="credit-field">Primary classification <span>Broad artist-facing type</span><select id="category-classification"><option>Melodic</option><option>Turnt</option></select></label><label class="credit-field">Mood <span>Main additional specificity</span><input id="category-mood" placeholder="Dark, Focused"></label><label class="credit-field">Genre <span>Detailed search tags</span><input id="category-genre" placeholder="Trap, Hip-hop"></label><label class="credit-field">Vibe <span>Detailed search tags</span><input id="category-vibe" placeholder="Night drive, Studio session"></label><button type="submit" class="command-key full">Save category override</button><button type="button" id="reset-auto-categories" class="outline-key full">Use Octo automatic analysis</button></form></section></div>
+  <div id="directory-entry-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-directory-entry aria-label="close directory entry"></button><section class="browser-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="directory-entry-title"><div class="window-bar"><span>people.entry</span><button data-close-directory-entry>×</button></div><form id="directory-entry-form" class="browser-dialog-body"><small>Manual People / ProducerVerse entry</small><h2 id="directory-entry-title">Add person</h2><label class="credit-field">Type<select id="directory-entry-type"><option value="artist">Artist</option><option value="label">Label</option><option value="ar">A&amp;R</option><option value="engineer">Engineer</option><option value="producer">Producer</option><option value="sync">Sync</option><option value="music_supervisor">Music supervisor</option></select></label><label class="credit-field">Name<input id="directory-entry-name" required placeholder="Name"></label><label class="credit-field" id="directory-producer-group-field">Producer group<select id="directory-entry-producer-group"><option value="Community">ProducerVerse</option><option value="OctoGVNG">OctoGVNG</option></select></label><label class="credit-field">Company / Label / Parent<input id="directory-entry-parent" placeholder="Optional relationship"></label><label class="credit-field">Primary contact<input id="directory-entry-contact" placeholder="Email, phone, or point of contact"></label><label class="credit-field">Notes<input id="directory-entry-notes" placeholder="Optional notes"></label><button type="submit" class="command-key full">Save entry</button></form></section></div>
+  <div id="session-history-dialog" class="session-dialog" aria-hidden="true"><button class="dialog-backdrop" data-close-session-history aria-label="close session history"></button><section class="browser-dialog computer-window" role="dialog" aria-modal="true" aria-labelledby="session-history-title"><div class="window-bar"><span>canonical.session_history</span><button data-close-session-history>×</button></div><div class="browser-dialog-body"><small>Portable canonical IDs · machine-local paths excluded</small><h2 id="session-history-title">Session history</h2><div id="session-history-list" class="session-history-list"></div></div></section></div>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  <script src="./app.bundle.js"></script>
+  <script src="./contour-ui.js"></script>
+</body>
+</html>

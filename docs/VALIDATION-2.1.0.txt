@@ -1,0 +1,10 @@
+octoVerse Universal Mac 2.1.0 — player balance test build
+
+PASS  Source/API/domain/People/ProducerVerse automated test suite.
+PASS  JavaScript syntax for source and generated browser bundle.
+PASS  Canonical contour and both arched wordmark files are byte-for-byte unchanged from 2.0.0.
+PASS  MUSIC, BEATS, and GVNG views rendered at 1200 × 960 without document overflow.
+PASS  Pure-silhouette transport styles verified: no border, no circle, transparent button surface.
+PASS  Download, Like, and Add Note controls exercised against a playable library record.
+PASS  octoVerse 8081 preference and Octobill 8080 isolation remain covered by server/lifecycle tests.
+PENDING Native Applications launch check on the user's Mac Studio.
