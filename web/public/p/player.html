@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>OCTOGVNG</title>
+  <link rel="icon" href="/p/octoverse-icon-192.png">
+  <link rel="stylesheet" href="/p/player.css">
+  <script src="/p/player.js" defer></script>
+</head>
+<body>
+  <main class="card" id="card">
+    <img src="/p/octogvng-wordmark-arched.png" alt="OCTOGVNG" class="wordmark">
+    <img src="/p/octogvng-mark-white.png" alt="" class="mark">
+    <p class="for" id="for"></p>
+    <h1 id="title">Loading…</h1>
+    <p class="meta" id="meta"></p>
+    <p class="note" id="note" hidden></p>
+
+    <div class="transport">
+      <button id="toggle" class="tp" type="button" aria-label="Play" disabled>
+        <svg viewBox="0 0 24 24" class="ic-play"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+        <svg viewBox="0 0 24 24" class="ic-pause"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+      </button>
+    </div>
+    <input id="seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
+    <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+    <a id="download" class="download" hidden>DOWNLOAD</a>
+    <p class="err" id="err" role="alert"></p>
+    <audio id="audio" preload="metadata"></audio>
+  </main>
+</body>
+</html>

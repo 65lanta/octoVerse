@@ -17,3 +17,5 @@ jobs:
           python-version: '3.12'
       - name: Verify repository
         run: ./scripts/verify-repo.sh
+      - name: Web tests
+        run: cd web && node --test test/

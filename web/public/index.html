@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>octoVerse — Beats</title>
+  <link rel="icon" href="/p/octoverse-icon-192.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="/p/octogvng-mark-white.png" alt="" class="brand-mark">
+      <span class="brand-name">octoVerse</span>
+      <span class="brand-leg">BEATS</span>
+    </div>
+    <label class="search">
+      <span class="sr">Search beats</span>
+      <input id="search" type="search" placeholder="Search title, producer, tag, key" autocomplete="off">
+    </label>
+    <button id="add-beat" class="btn btn-primary" type="button">+ ADD BEAT</button>
+    <span id="me" class="me"></span>
+  </header>
+
+  <nav id="tags" class="tags" aria-label="Filter by tag"></nav>
+
+  <main class="layout">
+    <section class="library" aria-label="Beat library">
+      <div class="lib-head">
+        <span>TITLE</span><span>PRODUCER</span><span>BPM</span><span>KEY</span><span>LINKS</span><span>LAST HEARD</span>
+      </div>
+      <ol id="beats" class="beats"></ol>
+      <p id="empty" class="empty" hidden>No beats yet. Paste a Dropbox or pCloud link with <b>+ ADD BEAT</b>. The file stays in your cloud.</p>
+    </section>
+    <aside id="side" class="side" aria-live="polite"></aside>
+  </main>
+
+  <footer class="player" id="player">
+    <button id="pl-toggle" class="tp" type="button" aria-label="Play" disabled>
+      <svg viewBox="0 0 24 24" class="ic-play"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+      <svg viewBox="0 0 24 24" class="ic-pause"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+    </button>
+    <div class="pl-info">
+      <div id="pl-title" class="pl-title">Nothing playing</div>
+      <div id="pl-sub" class="pl-sub">Pick a beat</div>
+    </div>
+    <span id="pl-time" class="pl-time">0:00</span>
+    <input id="pl-seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
+    <span id="pl-dur" class="pl-time">0:00</span>
+    <audio id="audio" preload="none"></audio>
+  </footer>
+
+  <dialog id="add-dialog" class="dialog">
+    <form id="add-form" method="dialog" novalidate>
+      <h2>ADD BEAT</h2>
+      <p class="hint">Paste the share link of a single audio file from Dropbox or pCloud. Only the link is saved — the file stays where it is.</p>
+      <label class="field">
+        <span>Share link</span>
+        <input name="link" type="url" required placeholder="https://www.dropbox.com/scl/fi/… or https://u.pcloud.link/publink/show?code=…">
+      </label>
+      <div id="link-status" class="link-status" role="status"></div>
+      <div class="grid2">
+        <label class="field"><span>Title</span><input name="title" maxlength="200"></label>
+        <label class="field"><span>Producer</span><input name="producer" maxlength="120"></label>
+        <label class="field"><span>BPM</span><input name="bpm" inputmode="decimal" maxlength="6"></label>
+        <label class="field"><span>Key</span><input name="key" maxlength="20" placeholder="F# min"></label>
+      </div>
+      <label class="field"><span>Tags</span><input name="tags" placeholder="dark, melodic, drill"></label>
+      <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+      <p id="add-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>CANCEL</button>
+        <button type="submit" class="btn btn-primary" id="add-save">SAVE</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

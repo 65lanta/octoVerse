@@ -1,0 +1,15 @@
+{
+  "name": "octoverse-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test test/",
+    "db:migrate:local": "wrangler d1 migrations apply octoverse --local",
+    "db:migrate:remote": "wrangler d1 migrations apply octoverse --remote",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  }
+}

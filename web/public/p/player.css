@@ -1,0 +1,27 @@
+@font-face { font-family: "Montserrat"; src: url("/p/fonts/Montserrat-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url("/p/fonts/Montserrat-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "OctoVarsity"; src: url("/p/fonts/OctoVarsity.ttf") format("truetype"); font-display: swap; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: #0b0b0c; color: #ececee; font: 15px/1.5 "Montserrat", system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: grid; place-items: center; min-height: 100vh; padding: 24px 16px; }
+.card { width: min(420px, 100%); text-align: center; display: grid; justify-items: center; gap: 6px; }
+.wordmark { width: 230px; max-width: 70%; opacity: .95; }
+.mark { width: 74px; margin: 8px 0 16px; }
+.for { margin: 0; font-size: 11px; letter-spacing: .16em; color: #6c6c74; text-transform: uppercase; min-height: 16px; }
+h1 { font-family: "OctoVarsity", Georgia, serif; font-weight: 400; font-size: 32px; letter-spacing: .04em; margin: 2px 0 0; line-height: 1.15; overflow-wrap: anywhere; }
+.meta { margin: 0; color: #8b8b93; font: 12px ui-monospace, Menlo, monospace; letter-spacing: .04em; min-height: 18px; }
+.note { margin: 10px 0 0; color: #b4b4bb; white-space: pre-wrap; max-width: 100%; overflow-wrap: anywhere; }
+.transport { margin: 22px 0 8px; }
+.tp { width: 72px; height: 72px; border: 0; background: none; color: #ececee; cursor: pointer; padding: 0; display: grid; place-items: center; }
+.tp svg { width: 56px; height: 56px; fill: currentColor; }
+.tp .ic-pause, .playing .tp .ic-play { display: none; }
+.playing .tp .ic-pause { display: block; }
+.tp:disabled { opacity: .3; cursor: default; }
+.seek { width: 100%; accent-color: #ececee; }
+.times { width: 100%; display: flex; justify-content: space-between; font: 12px ui-monospace, Menlo, monospace; color: #6c6c74; }
+.download { margin-top: 18px; color: #ececee; border: 1px solid #2c2c32; border-radius: 6px; padding: 9px 18px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-decoration: none; }
+.download:hover { border-color: #5a5a62; }
+.err { color: #e2605a; min-height: 20px; margin: 10px 0 0; font-size: 13px; }
+.gone { width: min(420px, 100%); text-align: center; color: #b4b4bb; }
+.gone .mark { width: 64px; }
