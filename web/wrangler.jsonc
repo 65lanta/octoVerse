@@ -17,12 +17,20 @@
       "migrations_dir": "migrations"
     }
   ],
+  // GVNG live room: chat fan-out, presence and boop relay (free plan needs SQLite-backed classes).
+  "durable_objects": {
+    "bindings": [{ "name": "GVNG", "class_name": "GvngRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GvngRoom"] }],
   "vars": {
     // Filled in after Cloudflare Access is set up (see README).
     "ACCESS_TEAM_DOMAIN": "https://lucky-sunset-9d27.cloudflareaccess.com",
     "ACCESS_AUD": "d671f595a5ebd3296e950607402fc5ddf8da56acdde566816fff0e7ea41f75bb",
     // Comma-separated emails that can create, rename and delete tags and tag beats in bulk.
-    "ADMIN_EMAILS": "espanto991@gmail.com"
+    "ADMIN_EMAILS": "espanto991@gmail.com",
+    // Comma-separated OctoGVNG emails. Empty = every signed-in member is OctoGVNG.
+    // Anyone else let in by Access is a guest: GVNG chat/boop "everyone online" only.
+    "GVNG_EMAILS": ""
   },
   "routes": [{ "pattern": "verse.octogvng.com", "custom_domain": true }],
   "workers_dev": false,

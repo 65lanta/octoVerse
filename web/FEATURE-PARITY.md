@@ -71,11 +71,11 @@ Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
 
 | Local feature | Web |
 |---|---|
-| Chat (was not networked) | 🔨 2 real, shared |
-| Audience: OctoGVNG only / everyone online | 🔨 2 |
-| Online roster (was static) | 🔨 2 real presence |
-| Boop / talkback (was UI only) | 🔨 2 boop as a ping; voice later |
-| Octo assistant commands (storage, session status, wav…) | 🔨 2 web commands; storage/session ones 🖥 |
+| Chat (was not networked) | ✅ real, shared, live (WebSocket), history in D1, post a beat/song into chat |
+| Audience: OctoGVNG only / everyone online | ✅ enforced on the server; guests (not in `GVNG_EMAILS`) only see “everyone” |
+| Online roster (was static) | ✅ real presence, with what each person is playing |
+| Boop / talkback (was UI only) | ✅ hold-to-talk voice, relayed live, never stored; music ducks while a boop plays |
+| Octo assistant commands (storage, session status, wav…) | ✅ what’s new, who’s online, not opened, who played X, most liked, play me melodic/turnt · storage/session/wav/bounces 🖥 4 |
 
 ## Studio sessions (local by nature)
 

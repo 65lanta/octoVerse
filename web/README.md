@@ -42,6 +42,15 @@ played and downloaded each link it sends.
   box links the send to that person, and their page lists everything sent to
   them and whether they listened.
 
+- **GVNG:** live chat, who's online (and what they're playing), **boop**
+  (hold to talk: voice relayed live to whoever is online, never stored) and
+  the **Octo** terminal ("what's new", "not opened", "who played X", "play me
+  melodic beats"). Messages go to *OctoGVNG only* or *everyone online*. Emails
+  in `GVNG_EMAILS` (plus admins) are OctoGVNG; anyone else Access lets in is a
+  guest who only sees and posts to *everyone online*. With `GVNG_EMAILS`
+  empty, every signed-in member is OctoGVNG. Click your name (top right) to
+  change how the GVNG sees you.
+
 Plays that happen directly in Dropbox/pCloud, outside an octoVerse link, are
 not visible.
 
@@ -50,7 +59,8 @@ not visible.
 | Piece | Use |
 |---|---|
 | Workers | API, stream proxy, static files (`src/`, `public/`) |
-| D1 | beats, songs, versions, people, links, listen events, likes, comments (`migrations/`) |
+| D1 | beats, songs, versions, people, links, listen events, likes, comments, GVNG messages (`migrations/`) |
+| Durable Objects | one `GvngRoom` (SQLite class, free plan): GVNG WebSockets, presence, boop relay (`src/gvng-room.js`) |
 | Access | GVNG login with an emailed one-time code |
 
 Security notes:

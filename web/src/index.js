@@ -12,6 +12,10 @@ import { createTag, deleteTag, listTags, renameTag, tagItems } from './tags.js';
 import {
   addComment, appleMusicSearch, archiveProject, createProject, deleteComment, listProjects, setCategories, setOrder, updateProject,
 } from './library.js';
+import { connectLive, deleteMessage, isGvng, listMessages, postMessage, setName } from './gvng.js';
+import { octo } from './octo.js';
+
+export { GvngRoom } from './gvng-room.js';
 
 const PUBLIC_ASSET_PREFIX = '/p/';
 const ID = '([0-9a-f-]{32,36})';
@@ -28,6 +32,7 @@ async function apiMe(env, member) {
     email: row.email,
     name: row.name || row.email.split('@')[0],
     role: isAdmin(env, member) ? 'admin' : 'member',
+    gvng: isGvng(env, member),
     songStatuses: SONG_STATUSES,
     versionKinds: VERSION_KINDS,
   });
@@ -47,7 +52,7 @@ function securityHeaders(res) {
   if ((h.get('content-type') || '').includes('text/html')) {
     h.set(
       'content-security-policy',
-      "default-src 'self'; media-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
@@ -93,6 +98,15 @@ async function route(request, env) {
   }
 
   if (path === '/api/me' && method === 'GET') return apiMe(env, member);
+  if (path === '/api/me' && method === 'PATCH') return setName(request, env, member);
+
+  // GVNG
+  if (path === '/api/gvng/live' && method === 'GET') return connectLive(request, env, member);
+  if (path === '/api/gvng/messages' && method === 'GET') return listMessages(request, env, member);
+  if (path === '/api/gvng/messages' && method === 'POST') return postMessage(request, env, member);
+  m = path.match(new RegExp(`^/api/gvng/messages/${ID}$`));
+  if (m && method === 'DELETE') return deleteMessage(env, member, m[1]);
+  if (path === '/api/octo' && method === 'POST') return octo(request, env);
   if (path === '/api/links/check' && method === 'POST') return checkLink(request);
   if (path === '/api/activity' && method === 'GET') return activity(env);
 
@@ -201,7 +215,9 @@ async function route(request, env) {
 export default {
   async fetch(request, env) {
     try {
-      return securityHeaders(await route(request, env));
+      const res = await route(request, env);
+      // A WebSocket upgrade (101) can't be re-wrapped.
+      return res.status === 101 ? res : securityHeaders(res);
     } catch (err) {
       const status = err instanceof HttpError || err instanceof SourceError ? err.status : 500;
       if (status === 500) console.error(err);

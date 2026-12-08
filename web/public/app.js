@@ -180,6 +180,7 @@ async function refresh() {
   if (state.view === 'beats' || !state.beats.length) jobs.push(loadBeats());
   if (state.view === 'music') jobs.push(loadSongs());
   await Promise.all(jobs);
+  if (!VIEWS[state.view]) return;
   const items = itemsOfView();
   for (const id of [...state.picked]) if (!items.some((x) => x.id === id)) state.picked.delete(id);
   renderFilters();
@@ -195,11 +196,16 @@ function itemsOfView() {
 // ---------- view switching ----------
 
 function setView(view) {
-  if (!VIEWS[view]) view = 'beats';
+  if (!VIEWS[view] && view !== 'gvng') view = 'beats';
   const changed = state.view !== view;
   state.view = view;
   document.body.className = `view-${view}${isAdmin() ? ' is-admin' : ''}`;
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', a.dataset.view === view ? 'page' : 'false');
+  if (view === 'gvng') {
+    $('#bulk').hidden = true;
+    gvngShow();
+    return;
+  }
   const v = VIEWS[view];
   $('#add-item').textContent = v.add;
   $('#search').placeholder = v.search;
@@ -279,6 +285,7 @@ function chip(label, pressed, onclick) {
 }
 
 function renderFilters() {
+  if (!VIEWS[state.view]) return;
   const nav = $('#tags');
   if (state.view === 'people') {
     const present = new Map();
@@ -457,6 +464,7 @@ function gridTemplate() {
 }
 
 function renderHead() {
+  if (!VIEWS[state.view]) return;
   const head = $('#lib-head');
   const library = $('.library');
   library.style.setProperty('--cols', gridTemplate());
@@ -487,6 +495,7 @@ function renderHead() {
 }
 
 function renderList() {
+  if (!VIEWS[state.view]) return;
   const items = itemsOfView();
   const shown = visibleItems();
   $('#empty').hidden = items.length > 0;
@@ -509,6 +518,7 @@ function renderList() {
 // ---------- bulk tagging (admins, beats + songs) ----------
 
 function renderBulk() {
+  if (!VIEWS[state.view]) return;
   const n = state.picked.size;
   $('#bulk').hidden = !isAdmin() || n === 0 || state.view === 'people';
   $('#bulk-count').textContent = `${n} selected`;
@@ -1004,6 +1014,7 @@ function libraryActions(item, type, reopen) {
   return [
     h('button', { class: 'btn btn-small', type: 'button', onclick: () => openProjectBrowser(item, type, reopen) }, item.project ? `PROJECT · ${item.project}` : '+ PROJECT'),
     h('button', { class: 'btn btn-small', type: 'button', onclick: () => shareItem(item, type) }, 'SHARE'),
+    h('button', { class: 'btn btn-small', type: 'button', title: 'Post to the GVNG chat', onclick: () => postToGvng(item, type) }, '→ GVNG'),
   ];
 }
 
@@ -1438,6 +1449,7 @@ const rerenderPlaying = () => {
 
 audio.addEventListener('play', () => {
   player.classList.add('playing');
+  gvngStatus();
   rerenderPlaying();
   const t = state.playing;
   if (t && !state.loggedPlay.has(t.key)) {
@@ -1445,7 +1457,7 @@ audio.addEventListener('play', () => {
     api(t.events, { method: 'POST', body: { kind: 'play' } }).catch(() => {});
   }
 });
-audio.addEventListener('pause', () => { player.classList.remove('playing'); rerenderPlaying(); });
+audio.addEventListener('pause', () => { player.classList.remove('playing'); rerenderPlaying(); gvngStatus(); });
 audio.addEventListener('ended', () => {
   player.classList.remove('playing');
   rerenderPlaying();
@@ -1534,7 +1546,7 @@ const keyName = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() :
 
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.target.closest('input, textarea, select, [contenteditable], dialog[open]')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable], dialog[open], #boop')) return;
   const action = Object.keys(shortcuts).find((a) => shortcuts[a].toLowerCase() === e.key.toLowerCase());
   if (!action) return;
   e.preventDefault();
@@ -1826,7 +1838,8 @@ $('#search').addEventListener('keydown', (e) => {
   try {
     const me = await api('/api/me');
     state.me = me;
-    $('#me').textContent = me.role === 'admin' ? `${me.email} · admin` : me.email;
+    $('#me').textContent = `${me.name}${me.role === 'admin' ? ' · admin' : me.gvng ? '' : ' · guest'}`;
+    $('#me').title = `${me.email} — click to change your name`;
     $('#manage-tags').hidden = me.role !== 'admin';
     for (const el of document.querySelectorAll('.tags-hint')) {
       el.textContent = me.role === 'admin' ? 'New tag names are created automatically.' : 'Use existing tags. Ask an admin to create new ones.';
@@ -1836,6 +1849,7 @@ $('#search').addEventListener('keydown', (e) => {
   }
   setView(location.hash.slice(1) || 'beats');
   showActivity();
+  gvngConnect();
   setInterval(() => {
     if (!state.selected) showActivity();
     refresh().catch(() => {});
