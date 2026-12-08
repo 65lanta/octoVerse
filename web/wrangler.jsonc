@@ -22,12 +22,13 @@
     "bindings": [{ "name": "GVNG", "class_name": "GvngRoom" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GvngRoom"] }],
+  // ADMIN_EMAILS (comma-separated admin emails) is a Worker secret, not a var,
+  // so members' addresses stay out of this public repo:
+  //   npx wrangler secret put ADMIN_EMAILS
   "vars": {
     // Filled in after Cloudflare Access is set up (see README).
     "ACCESS_TEAM_DOMAIN": "https://lucky-sunset-9d27.cloudflareaccess.com",
     "ACCESS_AUD": "d671f595a5ebd3296e950607402fc5ddf8da56acdde566816fff0e7ea41f75bb",
-    // Comma-separated emails that can create, rename and delete tags and tag beats in bulk.
-    "ADMIN_EMAILS": "espanto991@gmail.com",
     // Comma-separated OctoGVNG emails. Empty = every signed-in member is OctoGVNG.
     // Anyone else let in by Access is a guest: GVNG chat/boop "everyone online" only.
     "GVNG_EMAILS": ""

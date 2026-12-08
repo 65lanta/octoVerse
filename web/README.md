@@ -110,7 +110,7 @@ npm test
    the hostname with an **Allow** policy listing the GVNG emails (login method:
    one-time PIN), and a **Bypass** policy (or separate app) for the paths
    `/b/*`, `/p/*` and `/api/public/*`.
-5. Set `ADMIN_EMAILS` in `wrangler.jsonc` to the admins' emails.
+5. Set the admins' emails as a secret (kept out of the public repo): `npx wrangler secret put ADMIN_EMAILS` (comma-separated).
 6. Copy the team domain (`https://<team>.cloudflareaccess.com`) and the app's
    **Application Audience (AUD) tag** into `ACCESS_TEAM_DOMAIN` and
    `ACCESS_AUD` in `wrangler.jsonc`, then `npm run deploy` again.
