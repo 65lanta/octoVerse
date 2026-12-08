@@ -13,7 +13,7 @@ function h(tag, attrs, ...children) {
     else if (k === 'dataset') Object.assign(el.dataset, v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -74,23 +74,55 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- state ----------
 
+// Columns per section. `sort` is the key used by the column-head sort
+// buttons (same sort fields as the local app).
+const fmtCats = (item, type, k) => itemCategories(item, type)[k].join(', ') || '—';
+const COLUMNS = {
+  beats: [
+    { label: 'PRODUCER', sort: 'producer', cls: 'cell', w: 'minmax(0, 1fr)', v: (b) => producerNames(b, 'beat').join(', ') || '—' },
+    { label: 'ARTIST', sort: 'targetArtist', cls: 'cell hide-md', w: 'minmax(0, .9fr)', v: (b) => b.targetArtist || '—' },
+    { label: 'BPM', sort: 'bpm', cls: 'num hide-sm', w: '44px', v: (b) => b.bpm ?? '—' },
+    { label: 'KEY', sort: 'key', cls: 'num hide-sm', w: '62px', v: (b) => b.key || '—' },
+    { label: 'MOOD', sort: 'mood', cls: 'cell hide-md', w: 'minmax(0, .8fr)', v: (b) => fmtCats(b, 'beat', 'mood') },
+    { label: 'FORMAT', sort: 'format', cls: 'num hide-md', w: '52px', v: (b) => b.format || b.sourceKind },
+    { label: 'LINKS', sort: 'sends', cls: 'num', w: '44px', v: (b) => (b.sends ? String(b.sends) : '—') },
+    { label: 'MODIFIED', sort: 'updated', cls: 'num hide-sm', w: '78px', v: (b) => ago(b.updatedAt) },
+  ],
+  music: [
+    { label: 'ARTIST', sort: 'artist', cls: 'cell', w: 'minmax(0, .9fr)', v: (s) => s.artist || '—' },
+    { label: 'PROJECT', sort: 'project', cls: 'cell hide-md', w: 'minmax(0, .9fr)', v: (s) => s.project || '—' },
+    { label: 'PRODUCER', sort: 'producer', cls: 'cell hide-md', w: 'minmax(0, .9fr)', v: (s) => producerNames(s, 'song').join(', ') || '—' },
+    { label: 'BPM', sort: 'bpm', cls: 'num hide-sm', w: '44px', v: (s) => s.bpm ?? '—' },
+    { label: 'KEY', sort: 'key', cls: 'num hide-sm', w: '62px', v: (s) => s.key || '—' },
+    { label: 'GENRE', sort: 'genre', cls: 'cell hide-md', w: 'minmax(0, .8fr)', v: (s) => fmtCats(s, 'song', 'genre') },
+    { label: 'VERSION', sort: 'version', cls: 'num hide-sm', w: '74px', v: (s) => (s.latestVersion ? s.latestVersion.label : '—') },
+    { label: 'UPDATED', sort: 'updated', cls: 'num hide-sm', w: '78px', v: (s) => ago(s.updatedAt) },
+  ],
+  people: [
+    { label: 'ROLE', cls: 'cell', w: 'minmax(0, 1fr)', v: (p) => (p.roles || []).join(', ') || '—' },
+    { label: 'LABEL / CONTACT', cls: 'cell hide-sm', w: 'minmax(0, 1.3fr)', v: (p) => p.parentName || (p.emails || [])[0] || (p.phones || [])[0] || '—' },
+    { label: 'SENT', cls: 'num', w: '50px', v: (p) => (p.sends ? String(p.sends) : '—') },
+    { label: 'LAST SENT', cls: 'num hide-sm', w: '90px', v: (p) => (p.lastSentAt ? ago(p.lastSentAt) : '—') },
+  ],
+};
+
 const VIEWS = {
   beats: {
     add: '+ ADD BEAT',
-    search: 'Search title, producer, tag, key',
-    head: ['TITLE', 'PRODUCER', 'BPM', 'KEY', 'LINKS', 'LAST HEARD'],
+    type: 'beat',
+    search: 'Search, or “play me melodic beats”',
     empty: 'No beats yet. Paste a Dropbox or pCloud link with + ADD BEAT. The file stays in your cloud.',
   },
   music: {
     add: '+ ADD SONG',
-    search: 'Search title, artist, project, tag',
-    head: ['TITLE', 'ARTIST', 'VERS.', 'STATUS', 'LINKS', 'LAST HEARD'],
+    type: 'song',
+    search: 'Search, or “show me turnt records”',
     empty: 'No songs yet. Add one with + ADD SONG, then drop each new mix or master in as a version.',
   },
   people: {
     add: '+ ADD PERSON',
+    type: 'person',
     search: 'Search name, role, label, email',
-    head: ['NAME', 'ROLE', 'LABEL / CONTACT', 'SENT', 'LAST SENT'],
     empty: 'Nobody here yet. Add people with + ADD PERSON, or an admin can IMPORT the octoVerse People / ProducerVerse export.',
   },
 };
@@ -101,13 +133,17 @@ const state = {
   songs: [],
   people: [],
   groups: [],
+  projects: [],
   tagList: [],
   query: '',
   tags: new Set(),
   groupFilter: new Set(),
+  filter: { beats: 'all', music: 'all' },
+  sort: { beats: { field: 'manual', dir: 1 }, music: { field: 'manual', dir: 1 } },
   selected: null, // { type: 'beat' | 'song' | 'person', id }
   picked: new Set(),
-  playing: null, // { key, title, sub, stream, events }
+  playing: null, // { key, title, sub, stream, events, item, type }
+  queue: [],
   loggedPlay: new Set(),
   me: null,
 };
@@ -128,6 +164,10 @@ async function loadBeats() {
 async function loadSongs() {
   state.songs = (await api('/api/songs')).songs;
 }
+async function loadProjects() {
+  state.projects = (await api('/api/projects')).projects;
+  $('#project-options').replaceChildren(...state.projects.map((p) => h('option', { value: p.name }, p.artist || '')));
+}
 async function loadPeople() {
   const data = await api('/api/people');
   state.people = data.people;
@@ -136,13 +176,14 @@ async function loadPeople() {
 }
 
 async function refresh() {
-  const jobs = [loadTags(), loadPeople()];
+  const jobs = [loadTags(), loadPeople(), loadProjects()];
   if (state.view === 'beats' || !state.beats.length) jobs.push(loadBeats());
   if (state.view === 'music') jobs.push(loadSongs());
   await Promise.all(jobs);
   const items = itemsOfView();
   for (const id of [...state.picked]) if (!items.some((x) => x.id === id)) state.picked.delete(id);
   renderFilters();
+  renderHead();
   renderList();
   renderBulk();
 }
@@ -163,7 +204,6 @@ function setView(view) {
   $('#add-item').textContent = v.add;
   $('#search').placeholder = v.search;
   $('#import-people').hidden = !(isAdmin() && view === 'people');
-  $('#lib-head').replaceChildren(...v.head.map((x) => h('span', {}, x)));
   $('#empty').textContent = v.empty;
   if (changed) {
     state.tags.clear();
@@ -173,6 +213,7 @@ function setView(view) {
     $('#search').value = '';
   }
   renderFilters();
+  renderHead();
   renderList();
   renderBulk();
   refresh().catch((err) => toast(err.message));
@@ -182,21 +223,55 @@ window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 // ---------- list ----------
 
-function haystack(item) {
-  if (state.view === 'beats') return [item.title, item.producer, item.key, item.bpm, ...(item.tags || [])];
-  if (state.view === 'music') return [item.title, item.artist, item.project, item.status, item.beatTitle, ...(item.tags || [])];
-  return [item.name, ...(item.roles || []), item.parentName, item.producerGroup, ...(item.emails || []), item.notes];
-}
+const typeOfView = () => VIEWS[state.view].type;
 
-function matches(item) {
-  const q = state.query.trim().toLowerCase();
+function peopleMatch(p) {
+  const q = cleanSearch(state.query);
   if (q) {
-    const hay = haystack(item).filter((x) => x !== null && x !== undefined).join(' ').toLowerCase();
+    const hay = cleanSearch([p.name, ...(p.roles || []), p.parentName, p.producerGroup, ...(p.emails || []), p.notes].filter(Boolean).join(' '));
     if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
   }
-  if (state.view === 'people') return !state.groupFilter.size || state.groupFilter.has(item.group);
-  for (const t of state.tags) if (!(item.tags || []).includes(t)) return false;
-  return true;
+  return !state.groupFilter.size || state.groupFilter.has(p.group);
+}
+
+function sortValue(item, type, field) {
+  const c = itemCategories(item, type);
+  switch (field) {
+    case 'producer': return producerNames(item, type).join(', ').toLowerCase();
+    case 'mood': return c.mood.join(', ').toLowerCase();
+    case 'genre': return c.genre.join(', ').toLowerCase();
+    case 'updated': return item.updatedAt || '';
+    case 'version': return item.latestVersion ? item.latestVersion.createdAt : '';
+    case 'bpm': case 'sends': return Number(item[field]) || 0;
+    default: return String(item[field] ?? '').toLowerCase();
+  }
+}
+
+// What the list shows right now, in order: discovery intent, shortcut filter,
+// tags, ranked search, then the chosen sort (or the shared manual order).
+function visibleItems() {
+  if (state.view === 'people') return state.people.filter(peopleMatch);
+  const type = typeOfView();
+  const items = itemsOfView();
+  const intent = discoveryIntent(state.query, type);
+  const query = intent ? '' : state.query;
+  let list = items.filter((x) => filterMatches(x, state.filter[state.view], type));
+  if (intent) list = list.filter((x) => itemCategories(x, type).classification === intent.classification);
+  for (const t of state.tags) list = list.filter((x) => (x.tags || []).includes(t));
+  if (cleanSearch(query)) {
+    return list
+      .map((x) => [x, searchScore(x, type, query)])
+      .filter(([, s]) => s > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([x]) => x);
+  }
+  const { field, dir } = state.sort[state.view];
+  if (field === 'manual') return list;
+  return [...list].sort((a, b) => {
+    const x = sortValue(a, type, field);
+    const y = sortValue(b, type, field);
+    return (x < y ? -1 : x > y ? 1 : 0) * dir;
+  });
 }
 
 function chip(label, pressed, onclick) {
@@ -206,15 +281,18 @@ function chip(label, pressed, onclick) {
 function renderFilters() {
   const nav = $('#tags');
   if (state.view === 'people') {
-    const present = new Set(state.people.map((p) => p.group));
+    const present = new Map();
+    for (const p of state.people) present.set(p.group, (present.get(p.group) || 0) + 1);
     nav.replaceChildren(
+      chip(`ALL ${state.people.length}`, !state.groupFilter.size, () => { state.groupFilter.clear(); renderFilters(); renderList(); }),
       ...state.groups.filter((g) => present.has(g.key)).map((g) =>
-        chip(g.label, state.groupFilter.has(g.key), () => {
+        chip(`${g.label} ${present.get(g.key)}`, state.groupFilter.has(g.key), () => {
           state.groupFilter.has(g.key) ? state.groupFilter.delete(g.key) : state.groupFilter.add(g.key);
           renderFilters();
           renderList();
         })),
     );
+    $('#shortcuts').replaceChildren();
     return;
   }
   const key = state.view === 'beats' ? 'beats' : 'songs';
@@ -226,6 +304,27 @@ function renderFilters() {
         renderFilters();
         renderList();
       })),
+  );
+  renderShortcuts();
+}
+
+function renderShortcuts() {
+  const type = typeOfView();
+  const current = state.filter[state.view];
+  const set = (f) => {
+    state.filter[state.view] = f;
+    renderShortcuts();
+    renderList();
+  };
+  const btn = (f, label, n) =>
+    h('button', { type: 'button', class: 'sc', 'aria-pressed': current === f ? 'true' : 'false', onclick: () => set(current === f ? 'all' : f) },
+      h('span', {}, label), n !== undefined ? h('i', {}, String(n)) : null);
+  const groups = shortcutGroups(itemsOfView(), type);
+  $('#shortcuts').replaceChildren(
+    btn('all', state.view === 'beats' ? 'All beats' : 'All records', itemsOfView().length),
+    ...groups.map((g) => h('details', { open: !['MOOD', 'GENRE', 'VIBE'].includes(g.title) || g.items.some((i) => i.filter === current) },
+      h('summary', {}, g.title),
+      g.items.map((i) => btn(i.filter, i.label, i.n)))),
   );
 }
 
@@ -258,48 +357,138 @@ function playButton(label, key, onplay) {
 
 const likeMark = (item) => (item.likes ? ` · ♥ ${item.likes}` : '');
 
-function beatRowEl(b) {
-  return h('li', { class: 'beat', 'aria-current': isSelected('beat', b.id) ? 'true' : 'false', onclick: () => select('beat', b.id) },
-    pickBox(b, b.title),
-    playButton(b.title, `beat:${b.id}`, () => playBeat(b)),
-    h('div', { class: 'title' }, b.title, h('small', {}, ((b.tags || []).join(' · ') || b.sourceKind) + likeMark(b))),
-    h('div', { class: 'cell hide-sm' }, b.producer || '—'),
-    h('div', { class: 'num hide-sm' }, b.bpm ?? '—'),
-    h('div', { class: 'num hide-sm' }, b.key || '—'),
-    h('div', { class: 'num' }, b.sends ? String(b.sends) : '—'),
-    h('div', { class: 'num hide-sm' }, b.lastActivity ? ago(b.lastActivity) : '—'),
+// Drag to reorder: the whole library order is shared by the GVNG.
+let dragId = null;
+function dragHandle(item) {
+  return h('span', {
+    class: 'drag',
+    title: 'Drag to reorder',
+    'aria-hidden': 'true',
+    draggable: 'true',
+    ondragstart: (e) => {
+      dragId = item.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', item.id);
+      e.target.closest('li').classList.add('dragging');
+    },
+    ondragend: (e) => { e.target.closest('li')?.classList.remove('dragging'); dragId = null; },
+  }, '⋮⋮');
+}
+
+function dropTarget(li, item) {
+  li.addEventListener('dragover', (e) => {
+    if (!dragId || dragId === item.id) return;
+    e.preventDefault();
+    const after = e.offsetY > li.offsetHeight / 2;
+    li.classList.toggle('drop-after', after);
+    li.classList.toggle('drop-before', !after);
+  });
+  li.addEventListener('dragleave', () => li.classList.remove('drop-after', 'drop-before'));
+  li.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const after = li.classList.contains('drop-after');
+    li.classList.remove('drop-after', 'drop-before');
+    if (!dragId || dragId === item.id) return;
+    const items = itemsOfView();
+    const shown = visibleItems().map((x) => x.id);
+    const order = [...shown, ...items.map((x) => x.id).filter((id) => !shown.includes(id))].filter((id) => id !== dragId);
+    order.splice(order.indexOf(item.id) + (after ? 1 : 0), 0, dragId);
+    const byId = new Map(items.map((x) => [x.id, x]));
+    const list = order.map((id) => byId.get(id));
+    if (state.view === 'beats') state.beats = list; else state.songs = list;
+    state.sort[state.view] = { field: 'manual', dir: 1 };
+    renderHead();
+    renderList();
+    try {
+      await api('/api/order', { method: 'PUT', body: { type: typeOfView(), ids: order } });
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+function itemRow(item, type, playEl, sub) {
+  const li = h('li', { class: 'beat', 'aria-current': isSelected(type, item.id) ? 'true' : 'false', onclick: () => select(type, item.id) },
+    dragHandle(item),
+    pickBox(item, item.title),
+    playEl,
+    h('div', { class: 'title' }, item.title, h('small', {}, sub)),
+    shownColumns().map((c) => h('div', { class: c.cls.replace(/hide-\w+/g, '') }, c.v(item))),
   );
+  dropTarget(li, item);
+  return li;
+}
+
+function beatRowEl(b) {
+  const sub = [itemCategories(b, 'beat').classification, ...(b.tags || [])].join(' · ') + likeMark(b) + (b.comments ? ` · ✎ ${b.comments}` : '');
+  return itemRow(b, 'beat', playButton(b.title, `beat:${b.id}`, () => playBeat(b, visibleItems())), sub);
 }
 
 function songRowEl(s) {
   const v = s.latestVersion;
-  const sub = [v ? `${v.label} · ${v.kind}` : 'no version yet', ...(s.tags || [])].join(' · ') + likeMark(s) + (s.comments ? ` · ✎ ${s.comments}` : '');
-  return h('li', { class: 'beat', 'aria-current': isSelected('song', s.id) ? 'true' : 'false', onclick: () => select('song', s.id) },
-    pickBox(s, s.title),
-    v ? playButton(s.title, `version:${v.id}`, () => playVersion(s, v)) : h('span', { class: 'play muted' }, '·'),
-    h('div', { class: 'title' }, s.title, h('small', {}, sub)),
-    h('div', { class: 'cell hide-sm' }, s.artist || '—'),
-    h('div', { class: 'num hide-sm' }, String(s.versions)),
-    h('div', { class: 'num hide-sm' }, h('span', { class: `st st-${s.status}` }, s.status)),
-    h('div', { class: 'num' }, s.sends ? String(s.sends) : '—'),
-    h('div', { class: 'num hide-sm' }, s.lastActivity ? ago(s.lastActivity) : '—'),
-  );
+  const sub = [v ? `${v.label} · ${v.kind}` : 'no version yet', h('span', { class: `st st-${s.status}` }, s.status), ...(s.tags || [])];
+  const subEl = h('span', {}, ...sub.flatMap((x, i) => (i ? [' · ', x] : [x])), likeMark(s), s.comments ? ` · ✎ ${s.comments}` : '');
+  return itemRow(s, 'song', v ? playButton(s.title, `version:${v.id}`, () => playSong(s, visibleItems())) : h('span', { class: 'play muted' }, '·'), subEl);
 }
 
 function personRowEl(p) {
-  const contact = p.parentName || (p.emails || [])[0] || (p.phones || [])[0] || '—';
   return h('li', { class: 'beat person', 'aria-current': isSelected('person', p.id) ? 'true' : 'false', onclick: () => select('person', p.id) },
     h('div', { class: 'title' }, p.name, h('small', {}, p.kind === 'organization' ? 'company' : (p.producerGroup || ''))),
-    h('div', { class: 'cell' }, (p.roles || []).join(', ') || '—'),
-    h('div', { class: 'cell hide-sm' }, contact),
-    h('div', { class: 'num' }, p.sends ? String(p.sends) : '—'),
-    h('div', { class: 'num hide-sm' }, p.lastSentAt ? ago(p.lastSentAt) : '—'),
+    shownColumns().map((c) => h('div', { class: c.cls.replace(/hide-\w+/g, '') }, c.v(p))),
+  );
+}
+
+// Columns that fit the window (the rest are dropped, not just hidden, so
+// the grid stays aligned).
+function shownColumns() {
+  const w = window.innerWidth;
+  return COLUMNS[state.view].filter((c) => !(w <= 1280 && /hide-md/.test(c.cls)) && !(w <= 900 && /hide-sm/.test(c.cls)));
+}
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { renderHead(); renderList(); }, 120);
+});
+
+function gridTemplate() {
+  const cols = shownColumns().map((c) => c.w).join(' ');
+  if (state.view === 'people') return `minmax(0, 1.6fr) ${cols}`;
+  return `14px 18px 30px minmax(0, 2fr) ${cols}`;
+}
+
+function renderHead() {
+  const head = $('#lib-head');
+  const library = $('.library');
+  library.style.setProperty('--cols', gridTemplate());
+  if (state.view === 'people') {
+    head.replaceChildren(h('span', {}, 'NAME'), ...shownColumns().map((c) => h('span', {}, c.label)));
+    return;
+  }
+  const s = state.sort[state.view];
+  const sortBtn = (label, field, cls = '') =>
+    h('button', {
+      type: 'button',
+      class: `sort ${cls}`,
+      'aria-sort': s.field === field ? (s.dir > 0 ? 'ascending' : 'descending') : 'none',
+      title: field === 'manual' ? 'Shared manual order (drag rows)' : `Sort by ${label.toLowerCase()}`,
+      onclick: () => {
+        state.sort[state.view] = s.field === field && field !== 'manual' ? { field, dir: -s.dir } : { field, dir: field === 'updated' || field === 'sends' ? -1 : 1 };
+        renderHead();
+        renderList();
+      },
+    }, label, s.field === field && field !== 'manual' ? (s.dir > 0 ? ' ↑' : ' ↓') : '');
+  head.replaceChildren(
+    sortBtn('≡', 'manual', 'manual'),
+    h('span'),
+    h('span'),
+    sortBtn('TITLE', 'title'),
+    ...shownColumns().map((c) => sortBtn(c.label, c.sort)),
   );
 }
 
 function renderList() {
   const items = itemsOfView();
-  const shown = items.filter(matches);
+  const shown = visibleItems();
   $('#empty').hidden = items.length > 0;
   let rows;
   if (state.view === 'beats') rows = shown.map(beatRowEl);
@@ -314,6 +503,7 @@ function renderList() {
     }
   }
   $('#list').replaceChildren(...rows);
+  if (items.length && !shown.length) $('#list').append(h('li', { class: 'empty' }, 'Nothing matches. Clear the search or the shortcut on the left.'));
 }
 
 // ---------- bulk tagging (admins, beats + songs) ----------
@@ -348,7 +538,7 @@ $('#bulk-add').addEventListener('click', () => bulk('add'));
 $('#bulk-remove').addEventListener('click', () => bulk('remove'));
 $('#bulk-clear').addEventListener('click', () => { state.picked.clear(); renderList(); renderBulk(); });
 $('#bulk-all').addEventListener('click', () => {
-  for (const x of itemsOfView().filter(matches)) state.picked.add(x.id);
+  for (const x of visibleItems()) state.picked.add(x.id);
   renderList();
   renderBulk();
 });
@@ -631,12 +821,239 @@ function removeButton(label, confirmText, url, after) {
   }, label);
 }
 
+// ---------- library pieces shared by beat and song panels ----------
+
+const itemUrl = (type, id) => `/api/${type === 'beat' ? 'beats' : 'songs'}/${id}`;
+
+// Notes / comments, on a song (optionally pinned to a version) or a beat.
+function commentsBlock(item, type, versions, comments, reopen) {
+  const byVersion = new Map(versions.map((v) => [v.id, v]));
+  const list = h('ul', { class: 'comments' }, comments.map((c) =>
+    h('li', {},
+      h('div', { class: 'comment-top' },
+        h('b', {}, short(c.member)),
+        c.versionId && byVersion.get(c.versionId) ? h('span', { class: 'chip' }, byVersion.get(c.versionId).label) : null,
+        c.atSeconds !== null && c.atSeconds !== undefined ? h('span', { class: 'chip' }, `@ ${clock(c.atSeconds)}`) : null,
+        h('time', {}, ago(c.createdAt)),
+        c.canDelete ? removeButton('×', 'Delete this note?', `/api/comments/${c.id}`, async () => { await refresh(); reopen(); }) : null),
+      h('p', {}, c.body))));
+  const playingHere = state.playing && state.playing.item.id === item.id;
+  const f = h('form', { class: 'send-form' },
+    h('textarea', { name: 'body', rows: '2', placeholder: 'Note for the GVNG…', maxlength: '2000', required: true }),
+    h('div', { class: 'grid2' },
+      type === 'song'
+        ? h('select', { name: 'versionId', 'aria-label': 'Version' },
+            h('option', { value: '' }, 'Whole song'),
+            versions.map((v) => h('option', { value: v.id, selected: playingHere && state.playing.versionId === v.id }, v.label)))
+        : h('span'),
+      playingHere ? h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'atNow', checked: true }), `at ${clock(audio.currentTime)}`) : h('span')),
+    h('button', { class: 'btn btn-primary', type: 'submit' }, 'ADD NOTE'),
+    h('p', { class: 'error' }),
+  );
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    try {
+      await api(`${itemUrl(type, item.id)}/comments`, {
+        method: 'POST',
+        body: { body: fd.get('body'), versionId: fd.get('versionId') || undefined, atSeconds: fd.get('atNow') === 'on' ? audio.currentTime : undefined },
+      });
+      await refresh();
+      reopen();
+    } catch (err) {
+      $('.error', f).textContent = err.message;
+    }
+  });
+  return [h('h3', {}, `NOTES (${comments.length})`), comments.length ? list : null, f];
+}
+
+// Music type & mood: Octo automatic analysis unless someone overrides it.
+function categoriesBlock(item, type, reopen) {
+  const c = itemCategories(item, type);
+  const row = (label, values) => (values.length ? h('div', { class: 'cat-row' }, h('span', {}, label), values.map((v) => h('span', { class: 'chip' }, v))) : null);
+  return h('div', { class: 'cats' },
+    h('div', { class: 'h3-row' },
+      h('h3', {}, `MUSIC TYPE & MOOD · ${c.source === 'user-override' ? 'SET BY HAND' : 'OCTO AUTO'}`),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => openCategoryEditor(item, type, reopen) }, 'EDIT')),
+    row('type', [c.classification]),
+    row('genre', c.genre),
+    row('mood', c.mood),
+    row('vibe', c.vibe));
+}
+
+function openCategoryEditor(item, type, reopen) {
+  const c = itemCategories(item, type);
+  const form = h('form', { method: 'dialog' },
+    h('h2', {}, 'MUSIC TYPE & MOOD'),
+    h('p', { class: 'hint' }, `${item.title} — overrides Octo's automatic analysis for the whole GVNG.`),
+    h('label', { class: 'field' }, h('span', {}, 'Primary classification'),
+      h('select', { name: 'classification' }, ['Melodic', 'Turnt'].map((x) => h('option', { value: x, selected: c.classification === x }, x)))),
+    ['genre', 'mood', 'vibe'].map((k) =>
+      h('label', { class: 'field' }, h('span', {}, k), h('input', { name: k, value: c[k].join(', '), placeholder: 'comma separated', autocomplete: 'off' }))),
+    h('p', { class: 'error' }),
+    h('div', { class: 'actions' },
+      h('button', {
+        type: 'button',
+        class: 'btn',
+        onclick: async () => {
+          await api(`${itemUrl(type, item.id)}/categories`, { method: 'DELETE' });
+          modal.close();
+          await refresh();
+          reopen();
+        },
+      }, 'USE OCTO AUTO'),
+      h('button', { type: 'button', class: 'btn', onclick: () => modal.close() }, 'CANCEL'),
+      h('button', { type: 'submit', class: 'btn btn-primary' }, 'SAVE')),
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api(`${itemUrl(type, item.id)}/categories`, { method: 'PUT', body: Object.fromEntries(new FormData(form)) });
+      modal.close();
+      toast('Categories saved');
+      await refresh();
+      reopen();
+    } catch (err) {
+      $('.error', form).textContent = err.message;
+    }
+  });
+  openModal(form);
+}
+
+// "Add to project": project browser grouped by artist, preferred artist first.
+function openProjectBrowser(item, type, reopen) {
+  const preferred = (type === 'song' ? item.artist : item.targetArtist) || '';
+  const search = h('input', { type: 'search', placeholder: 'Search projects or type a new name', autocomplete: 'off' });
+  const artistIn = h('input', { placeholder: 'Artist (optional)', value: preferred, list: 'people-options', autocomplete: 'off' });
+  const list = h('div', { class: 'project-list' });
+  const assign = async (projectId) => {
+    try {
+      await api(itemUrl(type, item.id), { method: 'PATCH', body: { projectId } });
+      modal.close();
+      toast(projectId ? 'Added to project' : 'Removed from project');
+      await refresh();
+      reopen();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  const render = () => {
+    const q = cleanSearch(search.value);
+    const found = state.projects
+      .filter((p) => !q || cleanSearch(`${p.name} ${p.artist || ''}`).includes(q))
+      .sort((a, b) => ((b.artist || '') === preferred) - ((a.artist || '') === preferred) || (a.artist || '').localeCompare(b.artist || ''));
+    const groups = new Map();
+    for (const p of found) {
+      const g = p.artist ? `Artist · ${p.artist}` : 'No artist';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(p);
+    }
+    list.replaceChildren(
+      ...[...groups].map(([g, ps]) => h('section', {}, h('h3', {}, g), ps.map((p) =>
+        h('button', { type: 'button', class: `project-pick${item.projectId === p.id ? ' on' : ''}`, onclick: () => assign(p.id) },
+          h('b', {}, p.name), h('small', {}, `${p.songs} songs · ${p.beats} beats`))))),
+      found.length ? '' : h('p', { class: 'sub' }, 'No project with that name yet.'),
+    );
+  };
+  search.addEventListener('input', render);
+  render();
+  openModal(h('div', {},
+    h('h2', {}, 'CHOOSE A TAPE OR PROJECT'),
+    h('p', { class: 'hint' }, `${item.title}${preferred ? ` · ${preferred} first` : ''}`),
+    search,
+    list,
+    h('div', { class: 'new-project' },
+      artistIn,
+      h('button', {
+        type: 'button',
+        class: 'btn btn-small btn-primary',
+        onclick: async () => {
+          const name = search.value.trim();
+          if (!name) return toast('Type the new project name in the search box');
+          try {
+            const { project } = await api('/api/projects', { method: 'POST', body: { name, artist: artistIn.value } });
+            await assign(project.id);
+          } catch (err) {
+            toast(err.message);
+          }
+        },
+      }, '+ NEW PROJECT')),
+    h('div', { class: 'actions' },
+      item.projectId ? h('button', { type: 'button', class: 'btn btn-danger', onclick: () => assign(null) }, 'REMOVE FROM PROJECT') : null,
+      h('button', { type: 'button', class: 'btn', onclick: () => modal.close() }, 'CLOSE'))));
+  search.focus();
+}
+
+async function shareItem(item, type) {
+  const bits = type === 'song'
+    ? [item.artist, item.project, item.bpm ? `${item.bpm} BPM` : null, item.key]
+    : [producerNames(item, 'beat').join(', '), item.bpm ? `${item.bpm} BPM` : null, item.key];
+  const textOut = `${item.title} — ${bits.filter(Boolean).join(' · ')}`;
+  try {
+    if (navigator.share) await navigator.share({ title: item.title, text: textOut });
+    else {
+      await navigator.clipboard.writeText(textOut);
+      toast('Details copied — use SEND for a tracked listening link');
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') toast('Share was not completed');
+  }
+}
+
+function libraryActions(item, type, reopen) {
+  return [
+    h('button', { class: 'btn btn-small', type: 'button', onclick: () => openProjectBrowser(item, type, reopen) }, item.project ? `PROJECT · ${item.project}` : '+ PROJECT'),
+    h('button', { class: 'btn btn-small', type: 'button', onclick: () => shareItem(item, type) }, 'SHARE'),
+  ];
+}
+
+// Producer credits on a song: main + additional, or the linked beat's.
+function openCreditsEditor(song, reopen) {
+  const c = song.credits;
+  const form = h('form', { method: 'dialog' },
+    h('h2', {}, 'PRODUCER CREDITS'),
+    h('p', { class: 'hint' }, `${song.title} — ${c.source === 'linked-beat' ? 'now taken from the linked beat' : 'set on the song'}.`),
+    h('label', { class: 'field' }, h('span', {}, 'Main producer'), h('input', { name: 'mainProducer', value: c.mainProducer === 'Unassigned' ? '' : c.mainProducer, list: 'people-options', autocomplete: 'off' })),
+    h('label', { class: 'field' }, h('span', {}, 'Additional producers'), h('input', { name: 'additionalProducers', value: c.additionalProducers.join(', '), placeholder: 'comma separated', autocomplete: 'off' })),
+    h('p', { class: 'error' }),
+    h('div', { class: 'actions' },
+      song.beatId
+        ? h('button', {
+            type: 'button',
+            class: 'btn',
+            onclick: async () => {
+              await api(`/api/songs/${song.id}`, { method: 'PATCH', body: { credits: 'linked' } });
+              modal.close();
+              await refresh();
+              reopen();
+            },
+          }, 'USE LINKED BEAT CREDITS')
+        : null,
+      h('button', { type: 'button', class: 'btn', onclick: () => modal.close() }, 'CANCEL'),
+      h('button', { type: 'submit', class: 'btn btn-primary' }, 'SAVE')),
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/songs/${song.id}`, { method: 'PATCH', body: Object.fromEntries(new FormData(form)) });
+      modal.close();
+      await refresh();
+      reopen();
+    } catch (err) {
+      $('.error', form).textContent = err.message;
+    }
+  });
+  openModal(form);
+}
+
 // ---------- beat panel ----------
 
 function beatEditForm(beat) {
   const f = h('form', { class: 'send-form' },
     h('label', { class: 'field' }, h('span', {}, 'Title'), h('input', { name: 'title', value: beat.title, maxlength: '200' })),
     h('label', { class: 'field' }, h('span', {}, 'Producer'), h('input', { name: 'producer', value: beat.producer || '', maxlength: '120' })),
+    h('label', { class: 'field' }, h('span', {}, 'Additional producers'), h('input', { name: 'additionalProducers', value: (beat.additionalProducers || []).join(', ') })),
+    h('label', { class: 'field' }, h('span', {}, 'For artist'), h('input', { name: 'targetArtist', value: beat.targetArtist || '', list: 'people-options', autocomplete: 'off' })),
     h('div', { class: 'grid2' },
       h('label', { class: 'field' }, h('span', {}, 'BPM'), h('input', { name: 'bpm', value: beat.bpm ?? '', inputmode: 'decimal' })),
       h('label', { class: 'field' }, h('span', {}, 'Key'), h('input', { name: 'key', value: beat.key || '', maxlength: '20' }))),
@@ -670,12 +1087,13 @@ async function showBeat(id, { freshLink } = {}) {
     return;
   }
   if (!isSelected('beat', id)) return;
-  const { beat, sends, memberPlays, songs } = data;
+  const { beat, sends, memberPlays, songs, comments } = data;
   const reopen = () => showBeat(id);
   const info = h('div', {},
     h('h2', {}, beat.title),
     h('div', { class: 'meta' },
-      beat.producer ? h('span', {}, `prod. ${beat.producer}`) : null,
+      producerNames(beat, 'beat').length ? h('span', {}, `prod. ${producerNames(beat, 'beat').join(', ')}`) : null,
+      beat.targetArtist ? h('span', {}, `for ${beat.targetArtist}`) : null,
       beat.bpm ? h('span', {}, `${beat.bpm} BPM`) : null,
       beat.key ? h('span', {}, beat.key) : null,
       h('span', {}, `${beat.sourceKind}${beat.filename ? ` · ${beat.filename}` : ''}`),
@@ -683,9 +1101,10 @@ async function showBeat(id, { freshLink } = {}) {
     tagEditor(beat, 'beat', reopen),
     beat.notes ? h('p', { class: 'notes' }, beat.notes) : null,
   );
-  const actions = h('div', { class: 'row-actions' },
-    h('button', { class: 'btn btn-small', type: 'button', onclick: () => playBeat(beat) }, 'PLAY'),
+  const actions = h('div', { class: 'row-actions wrap' },
+    h('button', { class: 'btn btn-small', type: 'button', onclick: () => playBeat(beat, visibleItems()) }, 'PLAY'),
     likeButton(beat, 'beat', reopen),
+    ...libraryActions(beat, 'beat', reopen),
     h('button', { class: 'btn btn-small', type: 'button', onclick: () => info.replaceChildren(beatEditForm(beat)) }, 'EDIT'),
     removeButton('REMOVE', `Remove "${beat.title}" from octoVerse? Its links stop working. The file in your cloud is not touched.`, `/api/beats/${beat.id}`, async () => {
       await refresh();
@@ -703,8 +1122,10 @@ async function showBeat(id, { freshLink } = {}) {
     freshLink ? freshLinkBox(freshLink) : null,
     h('h3', {}, `LINKS (${sends.length})`),
     sends.length ? h('ul', { class: 'sends' }, sends.map((s) => sendItem(s, reopen))) : h('p', { class: 'sub' }, 'Not sent to anyone yet.'),
+    categoriesBlock(beat, 'beat', reopen),
+    ...commentsBlock(beat, 'beat', [], comments, reopen),
     ...gvngPlays(memberPlays),
-  ].filter(Boolean));
+  ].flat(Infinity).filter(Boolean));
   paintBars($('#side'));
 }
 
@@ -766,43 +1187,16 @@ function addVersionForm(song, kinds) {
   return f;
 }
 
-function commentsBlock(song, versions, comments, reopen) {
-  const byVersion = new Map(versions.map((v) => [v.id, v]));
-  const list = h('ul', { class: 'comments' }, comments.map((c) =>
-    h('li', {},
-      h('div', { class: 'comment-top' },
-        h('b', {}, short(c.member)),
-        c.versionId && byVersion.get(c.versionId) ? h('span', { class: 'chip' }, byVersion.get(c.versionId).label) : null,
-        c.atSeconds !== null && c.atSeconds !== undefined ? h('span', { class: 'chip' }, `@ ${clock(c.atSeconds)}`) : null,
-        h('time', {}, ago(c.createdAt)),
-        c.canDelete ? removeButton('×', 'Delete this comment?', `/api/comments/${c.id}`, async () => { await refresh(); reopen(); }) : null),
-      h('p', {}, c.body))));
-  const playingHere = state.playing && state.playing.songId === song.id;
-  const f = h('form', { class: 'send-form' },
-    h('textarea', { name: 'body', rows: '2', placeholder: 'Comment for the GVNG…', maxlength: '2000', required: true }),
-    h('div', { class: 'grid2' },
-      h('select', { name: 'versionId', 'aria-label': 'Version' },
-        h('option', { value: '' }, 'Whole song'),
-        versions.map((v) => h('option', { value: v.id, selected: playingHere && state.playing.versionId === v.id }, v.label))),
-      playingHere ? h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'atNow', checked: true }), `at ${clock(audio.currentTime)}`) : h('span')),
-    h('button', { class: 'btn btn-primary', type: 'submit' }, 'COMMENT'),
-    h('p', { class: 'error' }),
-  );
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(f);
-    try {
-      await api(`/api/songs/${song.id}/comments`, {
-        method: 'POST',
-        body: { body: fd.get('body'), versionId: fd.get('versionId') || undefined, atSeconds: fd.get('atNow') === 'on' ? audio.currentTime : undefined },
-      });
-      await refresh();
-      reopen();
-    } catch (err) {
-      $('.error', f).textContent = err.message;
-    }
-  });
-  return [h('h3', {}, `COMMENTS (${comments.length})`), comments.length ? list : null, f];
+// Versions grouped by type (master, mix, rough…), newest revision first,
+// groups ordered like the local app's catalog.
+const KIND_ORDER = ['master', 'mix', 'rough', 'demo', 'instrumental', 'acapella', 'stems', 'other'];
+function versionGroups(versions) {
+  const m = new Map();
+  for (const v of versions) {
+    if (!m.has(v.kind)) m.set(v.kind, []);
+    m.get(v.kind).push(v);
+  }
+  return [...m].sort((a, b) => KIND_ORDER.indexOf(a[0]) - KIND_ORDER.indexOf(b[0]));
 }
 
 async function showSong(id, { openVersion, freshLink } = {}) {
@@ -825,12 +1219,19 @@ async function showSong(id, { openVersion, freshLink } = {}) {
       song.artist ? h('span', {}, song.artist) : null,
       song.project ? h('span', {}, song.project) : null,
       h('span', { class: `st st-${song.status}` }, song.status),
+      song.bpm ? h('span', {}, `${song.bpm} BPM`) : null,
+      song.key ? h('span', {}, song.key) : null,
       song.beatId ? h('span', {}, 'beat: ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); goTo('beat', song.beatId); } }, song.beatTitle)) : null,
       h('span', {}, `by ${short(song.createdBy)} ${ago(song.createdAt)}`)),
+    h('div', { class: 'credits' },
+      h('span', {}, 'prod. ', h('b', {}, song.credits.mainProducer), song.credits.additionalProducers.length ? ` + ${song.credits.additionalProducers.join(', ')}` : ''),
+      h('small', {}, song.credits.source === 'linked-beat' ? 'from linked beat' : 'set on song'),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => openCreditsEditor(song, reopen) }, 'CREDITS')),
     tagEditor(song, 'song', reopen),
     song.notes ? h('p', { class: 'notes' }, song.notes) : null,
-    h('div', { class: 'row-actions' },
+    h('div', { class: 'row-actions wrap' },
       likeButton(song, 'song', reopen),
+      ...libraryActions(song, 'song', reopen),
       h('button', { class: 'btn btn-small', type: 'button', onclick: () => openSongDialog(song) }, 'EDIT'),
       removeButton('REMOVE', `Remove "${song.title}" and all its versions from octoVerse? Their links stop working. Files in your cloud are not touched.`, `/api/songs/${song.id}`, async () => {
         await refresh();
@@ -841,11 +1242,14 @@ async function showSong(id, { openVersion, freshLink } = {}) {
       h('h3', {}, `VERSIONS (${versions.length})`),
       h('button', { class: 'btn btn-small', type: 'button', onclick: () => { addForm.hidden = !addForm.hidden; if (!addForm.hidden) $('input', addForm).focus(); } }, '+ VERSION')),
     addForm,
-    versions.length
-      ? h('ul', { class: 'versions' }, versions.map((v) => versionCard(song, v, { open: openVersion === v.id, freshLink: openVersion === v.id ? freshLink : null }, reopen)))
-      : h('p', { class: 'sub' }, 'No versions yet. Add the first mix with + VERSION.'),
-    ...commentsBlock(song, versions, comments, reopen),
-  ].filter(Boolean));
+    ...(versions.length
+      ? versionGroups(versions).map(([kind, list]) => h('details', { class: 'version-group', open: true },
+          h('summary', {}, h('b', {}, kind.toUpperCase()), h('small', {}, `${list.length} revision${list.length === 1 ? '' : 's'}`)),
+          h('ul', { class: 'versions' }, list.map((v) => versionCard(song, v, { open: openVersion === v.id, freshLink: openVersion === v.id ? freshLink : null }, reopen)))))
+      : [h('p', { class: 'sub' }, 'No versions yet. Add the first mix with + VERSION.')]),
+    categoriesBlock(song, 'song', reopen),
+    ...commentsBlock(song, 'song', versions, comments, reopen),
+  ].flat(Infinity).filter(Boolean));
   if (!versions.length) addForm.hidden = false;
   paintBars(side);
 }
@@ -886,6 +1290,11 @@ async function showPerson(id) {
       (p.roles || []).length ? h('span', {}, p.roles.join(', ')) : null,
       p.kind === 'organization' ? h('span', {}, 'company') : null,
       p.parentId ? h('span', {}, 'with ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); select('person', p.parentId); } }, p.parentName)) : null),
+    p.instagram || p.appleMusic
+      ? h('div', { class: 'row-actions wrap' },
+          p.appleMusic ? h('a', { class: 'btn btn-small', href: p.appleMusic.url, target: '_blank', rel: 'noopener noreferrer' }, `APPLE MUSIC · ${p.appleMusic.name}`) : null,
+          p.instagram ? h('a', { class: 'btn btn-small', href: `https://www.instagram.com/${p.instagram.slice(1)}/`, target: '_blank', rel: 'noopener noreferrer' }, `INSTAGRAM ${p.instagram}`) : null)
+      : null,
     (p.emails || []).length || (p.phones || []).length
       ? h('ul', { class: 'contacts' },
           (p.emails || []).map((e) => h('li', {}, h('a', { href: `mailto:${e}` }, e))),
@@ -903,7 +1312,7 @@ async function showPerson(id) {
       ? h('ul', { class: 'sends' }, sends.map((s) => sendItem(s, reopen, { showItem: true })))
       : h('p', { class: 'sub' }, 'Nothing sent yet. Pick this name in the SEND box of any beat or song version.'),
     p.updatedBy ? h('p', { class: 'sub' }, `updated by ${short(p.updatedBy)} ${ago(p.updatedAt)} · ${p.source || ''}`) : null,
-  ].filter(Boolean));
+  ].flat(Infinity).filter(Boolean));
   paintBars(side);
 }
 
@@ -939,8 +1348,11 @@ async function showActivity() {
 }
 
 // ---------- player ----------
+// Global player as in the local app: previous / play / next over the list the
+// track was started from, plus Download, Like and Add note on the same strip.
 
-function play(track) {
+function play(track, queue) {
+  if (queue) state.queue = queue;
   if (state.playing && state.playing.key === track.key) {
     audio.paused ? audio.play() : audio.pause();
     return;
@@ -949,31 +1361,72 @@ function play(track) {
   audio.src = track.stream;
   $('#pl-title').textContent = track.title;
   $('#pl-sub').textContent = track.sub;
-  $('#pl-toggle').disabled = false;
-  $('#pl-seek').disabled = false;
+  for (const id of ['#pl-toggle', '#pl-seek', '#pl-download', '#pl-like', '#pl-note']) $(id).disabled = false;
+  renderPlayerActions();
   audio.play().catch((err) => toast(`Cannot play: ${err.message}`));
 }
 
-function playBeat(b) {
-  play({
+function beatTrack(b) {
+  return {
     key: `beat:${b.id}`,
+    type: 'beat',
+    item: b,
     title: b.title,
-    sub: [b.producer, b.bpm ? `${b.bpm} BPM` : null, b.key].filter(Boolean).join(' · ') || b.sourceKind,
+    sub: [producerNames(b, 'beat').join(', '), b.bpm ? `${b.bpm} BPM` : null, b.key].filter(Boolean).join(' · ') || b.sourceKind,
     stream: `/api/beats/${b.id}/stream`,
     events: `/api/beats/${b.id}/events`,
-  });
+  };
 }
 
-function playVersion(song, v) {
-  play({
+function versionTrack(song, v) {
+  return {
     key: `version:${v.id}`,
+    type: 'song',
+    item: song,
     title: `${song.title} — ${v.label}`,
     sub: [song.artist, v.kind].filter(Boolean).join(' · '),
     stream: `/api/versions/${v.id}/stream`,
     events: `/api/versions/${v.id}/events`,
     songId: song.id,
     versionId: v.id,
-  });
+  };
+}
+
+function playBeat(b, list) {
+  play(beatTrack(b), list ? list.map(beatTrack) : undefined);
+}
+
+function playSong(song, list) {
+  const tracks = list ? list.filter((s) => s.latestVersion).map((s) => versionTrack(s, s.latestVersion)) : undefined;
+  play(versionTrack(song, song.latestVersion), tracks);
+}
+
+function playVersion(song, v) {
+  play(versionTrack(song, v));
+}
+
+function step(dir) {
+  const q = state.queue;
+  if (!state.playing || !q.length) return;
+  if (dir < 0 && audio.currentTime > 3) { audio.currentTime = 0; return; }
+  const i = q.findIndex((t) => t.key === state.playing.key);
+  const next = q[(i + dir + q.length) % q.length];
+  if (next) play(next);
+}
+
+function currentItem() {
+  const t = state.playing;
+  if (!t) return null;
+  const list = t.type === 'beat' ? state.beats : state.songs;
+  return list.find((x) => x.id === t.item.id) || t.item;
+}
+
+function renderPlayerActions() {
+  const item = currentItem();
+  const liked = Boolean(item && item.liked);
+  $('#pl-like').setAttribute('aria-pressed', liked ? 'true' : 'false');
+  $('#pl-like').classList.toggle('on', liked);
+  $('#pl-prev').disabled = $('#pl-next').disabled = state.queue.length < 2;
 }
 
 const rerenderPlaying = () => {
@@ -993,7 +1446,11 @@ audio.addEventListener('play', () => {
   }
 });
 audio.addEventListener('pause', () => { player.classList.remove('playing'); rerenderPlaying(); });
-audio.addEventListener('ended', () => { player.classList.remove('playing'); rerenderPlaying(); });
+audio.addEventListener('ended', () => {
+  player.classList.remove('playing');
+  rerenderPlaying();
+  if (state.queue.length > 1) step(1);
+});
 audio.addEventListener('error', () => {
   if (!state.playing) return;
   player.classList.remove('playing');
@@ -1005,11 +1462,120 @@ audio.addEventListener('timeupdate', () => {
 });
 audio.addEventListener('loadedmetadata', () => { $('#pl-dur').textContent = clock(audio.duration); });
 $('#pl-toggle').addEventListener('click', () => { if (state.playing) play(state.playing); });
+$('#pl-prev').addEventListener('click', () => step(-1));
+$('#pl-next').addEventListener('click', () => step(1));
 $('#pl-seek').addEventListener('input', (e) => {
   if (audio.duration) audio.currentTime = (Number(e.target.value) / 1000) * audio.duration;
 });
 
+$('#pl-download').addEventListener('click', () => {
+  const t = state.playing;
+  if (!t) return;
+  const a = h('a', { href: `${t.stream}?download=1`, download: '' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  toast(`${t.title}: download started`);
+});
+
+$('#pl-like').addEventListener('click', async () => {
+  const item = currentItem();
+  if (!item) return;
+  const t = state.playing;
+  try {
+    await api(`/api/${t.type === 'beat' ? 'beats' : 'songs'}/${item.id}/like`, { method: item.liked ? 'DELETE' : 'POST' });
+    toast(item.liked ? `${item.title} removed from likes` : `${item.title} liked`);
+    await refresh();
+    renderPlayerActions();
+    if (isSelected(t.type, item.id)) select(t.type, item.id);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+$('#pl-note').addEventListener('click', () => {
+  const t = state.playing;
+  if (!t) return;
+  const at = audio.currentTime;
+  const form = h('form', { method: 'dialog', class: 'note-form' },
+    h('h2', {}, 'ADD NOTE'),
+    h('p', { class: 'hint' }, `${t.title} — the GVNG sees it on the ${t.type === 'beat' ? 'beat' : 'song'}.`),
+    h('label', { class: 'field' }, h('span', {}, 'Note'), h('textarea', { name: 'body', rows: '3', maxlength: '2000', required: true })),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'atNow', checked: true }), `at ${clock(at)}`),
+    h('p', { class: 'error' }),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn', onclick: () => modal.close() }, 'CANCEL'),
+      h('button', { type: 'submit', class: 'btn btn-primary' }, 'SAVE NOTE')),
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    try {
+      await api(`/api/${t.type === 'beat' ? 'beats' : 'songs'}/${t.item.id}/comments`, {
+        method: 'POST',
+        body: { body: fd.get('body'), versionId: t.versionId, atSeconds: fd.get('atNow') === 'on' ? at : undefined },
+      });
+      modal.close();
+      toast('Note saved');
+      await refresh();
+      if (isSelected(t.type, t.item.id)) select(t.type, t.item.id);
+    } catch (err) {
+      $('.error', form).textContent = err.message;
+    }
+  });
+  openModal(form);
+  $('textarea', form).focus();
+});
+
+// Keyboard shortcuts, mapped per computer like the local app.
+const SHORTCUT_DEFAULTS = { toggle: ' ', next: 'n', previous: 'p' };
+let shortcuts = { ...SHORTCUT_DEFAULTS, ...JSON.parse(localStorage.getItem('octoverse.shortcuts') || '{}') };
+const keyName = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k);
+
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('input, textarea, select, [contenteditable], dialog[open]')) return;
+  const action = Object.keys(shortcuts).find((a) => shortcuts[a].toLowerCase() === e.key.toLowerCase());
+  if (!action) return;
+  e.preventDefault();
+  if (action === 'toggle') { if (state.playing) play(state.playing); }
+  else step(action === 'next' ? 1 : -1);
+});
+
+$('#pl-shortcuts').addEventListener('click', () => {
+  const rows = ['toggle', 'next', 'previous'].map((action) => {
+    const btn = h('button', { type: 'button', class: 'btn btn-small key-cap' }, keyName(shortcuts[action]));
+    btn.addEventListener('click', () => {
+      btn.textContent = 'press a key…';
+      const capture = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (ev.key !== 'Escape') shortcuts[action] = ev.key;
+        localStorage.setItem('octoverse.shortcuts', JSON.stringify(shortcuts));
+        btn.textContent = keyName(shortcuts[action]);
+        window.removeEventListener('keydown', capture, true);
+      };
+      window.addEventListener('keydown', capture, true);
+    });
+    return h('div', { class: 'key-row' }, h('span', {}, { toggle: 'Play / pause', next: 'Next', previous: 'Previous' }[action]), btn);
+  });
+  openModal(h('div', {},
+    h('h2', {}, 'KEYS'),
+    h('p', { class: 'hint' }, 'Click a key, then press the one you want. Saved on this computer.'),
+    rows,
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn', onclick: () => { shortcuts = { ...SHORTCUT_DEFAULTS }; localStorage.removeItem('octoverse.shortcuts'); modal.close(); } }, 'RESET'),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => modal.close() }, 'DONE'))));
+});
+
 // ---------- dialogs ----------
+
+const modal = $('#modal');
+function openModal(content) {
+  modal.replaceChildren(content);
+  if (!modal.open) modal.showModal();
+}
+
 
 for (const d of document.querySelectorAll('dialog')) {
   for (const b of d.querySelectorAll('[data-close]')) b.addEventListener('click', () => d.close());
@@ -1090,14 +1656,27 @@ function openSongDialog(song) {
     ...state.beats.map((b) => h('option', { value: b.id, selected: song && song.beatId === b.id }, `${b.title}${b.producer ? ` · ${b.producer}` : ''}`)),
   );
   if (song) {
-    for (const k of ['title', 'artist', 'project', 'notes']) songForm[k].value = song[k] || '';
+    for (const k of ['title', 'artist', 'project', 'notes', 'bpm', 'key']) songForm[k].value = song[k] ?? '';
     songForm.tags.value = (song.tags || []).join(', ');
   }
   songDialog.showModal();
   (song ? songForm.title : songForm.link).focus();
 }
 
-submitWith(songForm, async (body) => {
+// Typed project name → existing project (same artist first) or a new one.
+async function projectIdFor(name, artist) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  const same = (p) => p.name.toLowerCase() === n.toLowerCase();
+  const hit = state.projects.find((p) => same(p) && (p.artist || '').toLowerCase() === String(artist || '').trim().toLowerCase()) || state.projects.find(same);
+  if (hit) return hit.id;
+  const { project } = await api('/api/projects', { method: 'POST', body: { name: n, artist } });
+  return project.id;
+}
+
+submitWith(songForm, async (raw) => {
+  const { project, ...body } = raw;
+  body.projectId = await projectIdFor(project, body.artist);
   if (editingSong) {
     const { link, label, kind, ...fields } = body;
     await api(`/api/songs/${editingSong.id}`, { method: 'PATCH', body: { ...fields, beatId: fields.beatId || null } });
@@ -1106,7 +1685,7 @@ submitWith(songForm, async (body) => {
     select('song', editingSong.id);
     return;
   }
-  const { song } = await api('/api/songs', { method: 'POST', body: { ...body, beatId: body.beatId || undefined, link: body.link || undefined } });
+  const { song } = await api('/api/songs', { method: 'POST', body: { ...body, projectId: body.projectId || undefined, beatId: body.beatId || undefined, link: body.link || undefined } });
   songDialog.close();
   await refresh();
   select('song', song.id);
@@ -1116,9 +1695,38 @@ submitWith(songForm, async (body) => {
 const personDialog = $('#person-dialog');
 const personForm = $('#person-form');
 let editingPerson = null;
+let appleChoice; // undefined = unchanged, null = cleared, object = confirmed result
+
+function renderAppleChoice() {
+  const box = $('.apple-results', personForm);
+  if (appleChoice) {
+    box.replaceChildren(h('div', { class: 'apple-pick on' },
+      h('span', {}, h('b', {}, appleChoice.name), h('small', {}, ` ${appleChoice.genre || 'artist'} · confirmed`)),
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => { appleChoice = null; renderAppleChoice(); } }, 'CLEAR')));
+  } else box.replaceChildren();
+}
+
+$('.apple-search', personForm).addEventListener('click', async () => {
+  const term = personForm.appleTerm.value.trim() || personForm.name.value.trim();
+  const box = $('.apple-results', personForm);
+  if (!term) return toast('Enter an artist name first');
+  box.replaceChildren(h('p', { class: 'sub' }, 'Searching Apple Music…'));
+  try {
+    const { results } = await api(`/api/apple-music/search?term=${encodeURIComponent(term)}`);
+    box.replaceChildren(...(results.length
+      ? results.map((r) => h('div', { class: 'apple-pick', role: 'listitem' },
+          h('span', {}, h('b', {}, r.name), h('small', {}, ` ${r.genre || 'artist'}`)),
+          h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'open'),
+          h('button', { type: 'button', class: 'btn btn-small', onclick: () => { appleChoice = { ...r, confirmed: true }; renderAppleChoice(); } }, 'CONFIRM')))
+      : [h('p', { class: 'sub' }, 'No Apple Music artist found.')]));
+  } catch (err) {
+    box.replaceChildren(h('p', { class: 'error' }, err.message));
+  }
+});
 
 function openPersonDialog(p) {
   editingPerson = p || null;
+  appleChoice = undefined;
   personForm.reset();
   $('.error', personForm).textContent = '';
   $('.dlg-title', personForm).textContent = p ? 'EDIT PERSON' : 'ADD PERSON';
@@ -1134,13 +1742,18 @@ function openPersonDialog(p) {
     personForm.emails.value = (p.emails || []).join(', ');
     personForm.phones.value = (p.phones || []).join(', ');
     personForm.notes.value = p.notes || '';
+    personForm.instagram.value = p.instagram || '';
   }
+  $('.apple-results', personForm).replaceChildren(
+    p && p.appleMusic ? h('div', { class: 'apple-pick on' }, h('span', {}, h('b', {}, p.appleMusic.name), h('small', {}, ' current Apple Music link'))) : '',
+  );
   personDialog.showModal();
   personForm.name.focus();
 }
 
 submitWith(personForm, async (body) => {
-  const payload = { ...body, parentId: body.parentId || null };
+  const { appleTerm, ...rest } = body;
+  const payload = { ...rest, parentId: rest.parentId || null, ...(appleChoice !== undefined ? { appleMusic: appleChoice } : {}) };
   const { person } = editingPerson
     ? await api(`/api/people/${editingPerson.id}`, { method: 'PATCH', body: payload })
     : await api('/api/people', { method: 'POST', body: payload });
@@ -1199,6 +1812,15 @@ $('#add-item').addEventListener('click', () => {
 // ---------- boot ----------
 
 $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderList(); });
+$('#search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || state.view === 'people') return;
+  const intent = discoveryIntent(state.query, typeOfView());
+  const first = visibleItems()[0];
+  if (!first || (intent && !intent.play && !e.metaKey)) return;
+  e.preventDefault();
+  if (state.view === 'beats') playBeat(first, visibleItems());
+  else if (first.latestVersion) playSong(first, visibleItems().filter((x) => x.latestVersion));
+});
 
 (async function boot() {
   try {

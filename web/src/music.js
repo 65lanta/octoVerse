@@ -1,5 +1,6 @@
 // MUSIC: songs, their versions (each a cloud link), likes and comments.
-import { HttpError, ID_RE, body, isAdmin, json, likeFields, likedBy, now, number, oneOf, parseList, text } from './http.js';
+import { HttpError, ID_RE, body, json, likeFields, likedBy, now, number, oneOf, parseList, stringList, text } from './http.js';
+import { PROJECT_NAME, categoriesOut, commentsFor, projectRef } from './library.js';
 import { normalizeSource, probeSource, streamAudio } from './sources.js';
 import { memberPlays, sendsFor } from './sends.js';
 import { resolveTags, setTagStatements, tagList } from './tags.js';
@@ -11,20 +12,38 @@ const LATEST_VERSION = `(SELECT json_object('id', v.id, 'label', v.label, 'kind'
    FROM versions v WHERE v.song_id = s.id AND v.archived_at IS NULL ORDER BY v.created_at DESC LIMIT 1) AS latest`;
 
 const SONG_COLUMNS = `s.*, ${tagList('song', 's')}, ${likedBy('song', 's')}, ${LATEST_VERSION},
+  ${PROJECT_NAME('s')},
   (SELECT title FROM beats WHERE id = s.beat_id) AS beat_title,
+  (SELECT producer FROM beats WHERE id = s.beat_id) AS beat_producer,
+  (SELECT additional_producers FROM beats WHERE id = s.beat_id) AS beat_additional,
   (SELECT COUNT(*) FROM versions v WHERE v.song_id = s.id AND v.archived_at IS NULL) AS version_count,
   (SELECT COUNT(*) FROM comments c WHERE c.song_id = s.id AND c.deleted_at IS NULL) AS comment_count,
   (SELECT COUNT(*) FROM sends x JOIN versions v ON v.id = x.version_id WHERE v.song_id = s.id AND x.revoked_at IS NULL) AS send_count,
   (SELECT MAX(e.at) FROM events e JOIN versions v ON v.id = e.version_id
      WHERE v.song_id = s.id AND e.send_id IS NOT NULL AND e.kind <> 'progress') AS last_activity`;
 
+// Producer credits, as in the local app: a manual entry wins, otherwise the
+// linked beat's credits, otherwise whatever was typed on the song.
+function credits(r) {
+  if (!r.credits_manual && r.beat_id && r.beat_producer !== undefined) {
+    return { mainProducer: r.beat_producer || 'Unassigned', additionalProducers: parseList(r.beat_additional), source: 'linked-beat' };
+  }
+  return { mainProducer: r.main_producer || 'Unassigned', additionalProducers: parseList(r.additional_producers), source: r.credits_manual ? 'manual' : 'song' };
+}
+
 export function songRow(r, member) {
   return {
     id: r.id,
     title: r.title,
     artist: r.artist,
-    project: r.project,
+    projectId: r.project_id,
+    project: r.project_name ?? null,
     status: r.status,
+    bpm: r.bpm,
+    key: r.musical_key,
+    credits: credits(r),
+    categories: categoriesOut(r.categories),
+    sortOrder: r.sort_order,
     beatId: r.beat_id,
     beatTitle: r.beat_title ?? null,
     notes: r.notes,
@@ -49,9 +68,17 @@ export async function getSong(env, id) {
 
 export async function listSongs(env, member) {
   const { results } = await env.DB.prepare(
-    `SELECT ${SONG_COLUMNS} FROM songs s WHERE s.archived_at IS NULL ORDER BY s.updated_at DESC LIMIT 2000`,
+    `SELECT ${SONG_COLUMNS} FROM songs s WHERE s.archived_at IS NULL ORDER BY s.sort_order IS NULL, s.sort_order, s.updated_at DESC LIMIT 2000`,
   ).all();
   return json({ songs: results.map((r) => songRow(r, member)) });
+}
+
+// { mainProducer, additionalProducers } sets manual credits;
+// { credits: 'linked' } goes back to the linked beat's credits.
+function creditsIn(input) {
+  if (input.credits === 'linked') return { linked: true };
+  if (input.mainProducer === undefined && input.additionalProducers === undefined) return null;
+  return { main: text(input.mainProducer, 120), additional: stringList(input.additionalProducers, 8, 120) };
 }
 
 async function beatRef(env, v) {
@@ -68,8 +95,9 @@ function songFields(input, base = {}) {
   return {
     title: text(pick('title'), 200),
     artist: text(pick('artist'), 120),
-    project: text(pick('project'), 120),
     status: oneOf(pick('status'), SONG_STATUSES, base.status || 'demo'),
+    bpm: number(pick('bpm'), 20, 400),
+    key: text(input.key === undefined ? base.musical_key : input.key, 20),
     notes: text(pick('notes'), 4000),
   };
 }
@@ -111,12 +139,16 @@ export async function createSong(request, env, member) {
   const title = f.title || (version?.filename ? version.filename.replace(/\.[^.]+$/, '') : null);
   if (!title) throw new HttpError(400, 'Give the song a title.');
   const tagIds = await resolveTags(env, input.tags, member);
+  const projectId = (await projectRef(env, input.projectId)) ?? null;
+  const c = creditsIn(input);
+  const manual = Boolean(c && !c.linked);
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO songs (id, title, artist, project, status, beat_id, notes, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, title, f.artist, f.project, f.status, beatId, f.notes, member, t, t),
+      `INSERT INTO songs (id, title, artist, project_id, status, bpm, musical_key, main_producer, additional_producers, credits_manual,
+         beat_id, notes, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, title, f.artist, projectId, f.status, f.bpm, f.key, manual ? c.main : null, JSON.stringify(manual ? c.additional : []), manual ? 1 : 0, beatId, f.notes, member, t, t),
     ...(version ? [insertVersion(env, version, t)] : []),
     ...setTagStatements(env, 'song', id, tagIds, member, { replace: false }),
   ]);
@@ -130,9 +162,20 @@ export async function updateSong(request, env, member, id) {
   if (!f.title) throw new HttpError(400, 'Title is required.');
   const beatId = await beatRef(env, input.beatId);
   const tagIds = input.tags === undefined ? null : await resolveTags(env, input.tags, member);
+  const projectId = await projectRef(env, input.projectId);
+  const c = creditsIn(input);
+  const credit = !c
+    ? [row.main_producer, row.additional_producers, row.credits_manual]
+    : c.linked
+      ? [row.main_producer, row.additional_producers, 0]
+      : [c.main, JSON.stringify(c.additional), 1];
   await env.DB.batch([
-    env.DB.prepare('UPDATE songs SET title = ?, artist = ?, project = ?, status = ?, beat_id = ?, notes = ?, updated_at = ? WHERE id = ?').bind(
-      f.title, f.artist, f.project, f.status, beatId === undefined ? row.beat_id : beatId, f.notes, now(), id,
+    env.DB.prepare(
+      `UPDATE songs SET title = ?, artist = ?, project_id = ?, status = ?, bpm = ?, musical_key = ?, main_producer = ?, additional_producers = ?,
+         credits_manual = ?, beat_id = ?, notes = ?, updated_at = ? WHERE id = ?`,
+    ).bind(
+      f.title, f.artist, projectId === undefined ? row.project_id : projectId, f.status, f.bpm, f.key, ...credit,
+      beatId === undefined ? row.beat_id : beatId, f.notes, now(), id,
     ),
     ...(tagIds ? setTagStatements(env, 'song', id, tagIds, member) : []),
   ]);
@@ -172,18 +215,6 @@ function versionRow(r) {
   };
 }
 
-function commentRow(r, member, admin) {
-  return {
-    id: r.id,
-    versionId: r.version_id,
-    member: r.member,
-    body: r.body,
-    atSeconds: r.at_seconds,
-    createdAt: r.created_at,
-    canDelete: admin || r.member === member,
-  };
-}
-
 export async function songDetail(env, member, id, origin) {
   const row = await getSong(env, id);
   const { results: versions } = await env.DB.prepare(
@@ -191,12 +222,6 @@ export async function songDetail(env, member, id, origin) {
   )
     .bind(id)
     .all();
-  const { results: comments } = await env.DB.prepare(
-    'SELECT * FROM comments WHERE song_id = ? AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 500',
-  )
-    .bind(id)
-    .all();
-  const admin = isAdmin(env, member);
   return json({
     song: songRow(row, member),
     versions: await Promise.all(
@@ -206,7 +231,7 @@ export async function songDetail(env, member, id, origin) {
         memberPlays: await memberPlays(env, 'version_id', v.id),
       })),
     ),
-    comments: comments.map((c) => commentRow(c, member, admin)),
+    comments: await commentsFor(env, member, 'song_id', id),
   });
 }
 
@@ -255,34 +280,7 @@ export async function archiveVersion(env, id) {
 
 export async function versionStream(request, env, id) {
   const row = await getVersion(env, id);
-  return streamAudio(request, { kind: row.source_kind, url: row.source_url, filename: row.filename });
-}
-
-export async function addComment(request, env, member, songId) {
-  await getSong(env, songId);
-  const input = await body(request);
-  const text_ = text(input.body, 2000);
-  if (!text_) throw new HttpError(400, 'Write something first.');
-  let versionId = null;
-  if (input.versionId) {
-    const v = await env.DB.prepare('SELECT id FROM versions WHERE id = ? AND song_id = ?').bind(String(input.versionId), songId).first();
-    if (!v) throw new HttpError(400, 'Unknown version.');
-    versionId = v.id;
-  }
-  const id = crypto.randomUUID();
-  await env.DB.prepare(
-    'INSERT INTO comments (id, song_id, version_id, member, body, at_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, songId, versionId, member, text_, number(input.atSeconds, 0, 86400), now())
-    .run();
-  const row = await env.DB.prepare('SELECT * FROM comments WHERE id = ?').bind(id).first();
-  return json({ comment: commentRow(row, member, isAdmin(env, member)) }, 201);
-}
-
-export async function deleteComment(env, member, id) {
-  const row = await env.DB.prepare('SELECT member FROM comments WHERE id = ? AND deleted_at IS NULL').bind(id).first();
-  if (!row) throw new HttpError(404, 'Comment not found.');
-  if (row.member !== member && !isAdmin(env, member)) throw new HttpError(403, 'You can only delete your own comments.');
-  await env.DB.prepare('UPDATE comments SET deleted_at = ? WHERE id = ?').bind(now(), id).run();
-  return json({ deleted: true });
+  const download = new URL(request.url).searchParams.get('download') === '1';
+  const filename = row.filename || `${row.label}.wav`;
+  return streamAudio(request, { kind: row.source_kind, url: row.source_url, filename }, { download, filename });
 }

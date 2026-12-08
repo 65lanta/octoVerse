@@ -7,6 +7,7 @@
   <title>octoVerse</title>
   <link rel="icon" href="/p/octoverse-icon-192.png">
   <link rel="stylesheet" href="/app.css">
+  <script src="/music-domain.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body class="view-beats">
@@ -33,6 +34,7 @@
   <nav id="tags" class="tags" aria-label="Filter"></nav>
 
   <main class="layout">
+    <aside id="shortcuts" class="shortcuts" aria-label="Library shortcuts"></aside>
     <section class="library" aria-label="Library">
       <div id="lib-head" class="lib-head"></div>
       <ol id="list" class="beats"></ol>
@@ -53,6 +55,7 @@
 
   <datalist id="tag-options"></datalist>
   <datalist id="people-options"></datalist>
+  <datalist id="project-options"></datalist>
   <datalist id="role-options">
     <option value="artist"></option>
     <option value="producer"></option>
@@ -64,9 +67,15 @@
   </datalist>
 
   <footer class="player" id="player">
+    <button id="pl-prev" class="tp tp-step" type="button" aria-label="Previous track" title="Previous" disabled>
+      <svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg>
+    </button>
     <button id="pl-toggle" class="tp" type="button" aria-label="Play" disabled>
       <svg viewBox="0 0 24 24" class="ic-play"><path d="M7 4.5v15l12.5-7.5z"/></svg>
       <svg viewBox="0 0 24 24" class="ic-pause"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+    </button>
+    <button id="pl-next" class="tp tp-step" type="button" aria-label="Next track" title="Next" disabled>
+      <svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg>
     </button>
     <div class="pl-info">
       <div id="pl-title" class="pl-title">Nothing playing</div>
@@ -75,6 +84,18 @@
     <span id="pl-time" class="pl-time">0:00</span>
     <input id="pl-seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
     <span id="pl-dur" class="pl-time">0:00</span>
+    <div class="pl-actions">
+      <button id="pl-download" class="tp tp-act" type="button" aria-label="Download current track" title="Download" disabled>
+        <svg viewBox="0 0 24 24"><path d="M11 4h2v9.2l3.3-3.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 3.3 3.3zM5 19h14v2H5z"/></svg>
+      </button>
+      <button id="pl-like" class="tp tp-act" type="button" aria-label="Like current track" aria-pressed="false" title="Like" disabled>
+        <svg viewBox="0 0 24 24"><path d="M12 20.5 4.6 13.3A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 7.4 6.7z"/></svg>
+      </button>
+      <button id="pl-note" class="tp tp-act" type="button" aria-label="Add note to current track" title="Add note" disabled>
+        <svg viewBox="0 0 24 24"><path d="M5 4h14v11l-5 5H5zm2 2v12h6v-5h4V6zm8 9v2.2L17.2 15z"/></svg>
+      </button>
+      <button id="pl-shortcuts" class="btn btn-small" type="button" title="Keyboard shortcuts">KEYS</button>
+    </div>
     <audio id="audio" preload="none"></audio>
   </footer>
 
@@ -92,6 +113,8 @@
         <label class="field"><span>Producer</span><input name="producer" maxlength="120"></label>
         <label class="field"><span>BPM</span><input name="bpm" inputmode="decimal" maxlength="6"></label>
         <label class="field"><span>Key</span><input name="key" maxlength="20" placeholder="F# min"></label>
+        <label class="field"><span>Additional producers</span><input name="additionalProducers" maxlength="300" placeholder="name, name"></label>
+        <label class="field"><span>For artist</span><input name="targetArtist" maxlength="120" list="people-options" autocomplete="off"></label>
       </div>
       <label class="field"><span>Tags</span><input name="tags" list="tag-options" placeholder="dark, melodic, drill" autocomplete="off"></label>
       <p class="hint small tags-hint"></p>
@@ -122,8 +145,10 @@
       <div class="grid2">
         <label class="field"><span>Title</span><input name="title" maxlength="200"></label>
         <label class="field"><span>Artist</span><input name="artist" maxlength="120" list="people-options"></label>
-        <label class="field"><span>Project</span><input name="project" maxlength="120" placeholder="Album, EP, tape…"></label>
+        <label class="field"><span>Project / tape</span><input name="project" maxlength="120" list="project-options" placeholder="Album, EP, tape…" autocomplete="off"></label>
         <label class="field"><span>Status</span><select name="status" class="status-select"></select></label>
+        <label class="field"><span>BPM</span><input name="bpm" inputmode="decimal" maxlength="6"></label>
+        <label class="field"><span>Key</span><input name="key" maxlength="20" placeholder="F# min"></label>
       </div>
       <label class="field"><span>Made on beat</span><select name="beatId" class="beat-select"></select></label>
       <label class="field"><span>Tags</span><input name="tags" list="tag-options" autocomplete="off"></label>
@@ -155,6 +180,13 @@
         <label class="field"><span>Emails</span><input name="emails" placeholder="a@b.com, c@d.com" autocomplete="off"></label>
         <label class="field"><span>Phones</span><input name="phones" autocomplete="off"></label>
       </div>
+      <div class="grid2">
+        <label class="field"><span>Instagram</span><input name="instagram" placeholder="@handle" autocomplete="off"></label>
+        <label class="field"><span>Apple Music</span>
+          <span class="apple-row"><input name="appleTerm" placeholder="Search artist" autocomplete="off"><button type="button" class="btn btn-small apple-search">SEARCH</button></span>
+        </label>
+      </div>
+      <div class="apple-results" role="list"></div>
       <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="4000"></textarea></label>
       <p class="error" role="alert"></p>
       <div class="actions">
@@ -163,6 +195,8 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="modal" class="dialog"></dialog>
 
   <dialog id="import-dialog" class="dialog">
     <form id="import-form" method="dialog" novalidate>

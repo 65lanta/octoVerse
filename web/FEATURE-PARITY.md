@@ -1,0 +1,100 @@
+# octoVerse web — parity with the local 2.1.0 app
+
+Every feature of 65's local app (`app/`), and where it stands on the web.
+Audio stays in each member's pCloud/Dropbox: the web keeps links and metadata.
+
+Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
+
+## MUSIC (records / songs)
+
+| Local feature | Web |
+|---|---|
+| Song library with artist, project, versions | ✅ |
+| BPM, key, genre on songs | ✅ |
+| Versions grouped by type (Main/Master, Mix, Rough…) with revisions | ✅ |
+| Producer credits: main + additional, "use linked beat credits" | ✅ |
+| Categories: classification (Melodic/Turnt), genre, mood, vibe; Octo auto-analysis + manual override | ✅ |
+| Sidebar shortcuts: by project, artist, producer, classification show/exclude, mood, genre, vibe | ✅ |
+| Sort by title, artist, project, producer, BPM, key, genre, version, updated | ✅ |
+| Manual drag-to-reorder (shared order) | ✅ |
+| Ranked search + "play me melodic records" discovery intent | ✅ |
+| Add to project / tape (project browser grouped by artist) | ✅ |
+| Share (title · artist · project · BPM · key) | ✅ |
+| Start session from a song | 🖥 4 |
+
+## BEATS
+
+| Local feature | Web |
+|---|---|
+| Beat library: producer, BPM, key | ✅ |
+| Target artist, mood, format, source, modified | ✅ |
+| Beat credits (main + additional producers) | ✅ |
+| Categories + auto-analysis, filters, sort, manual order, search | ✅ |
+| Beat versions (Original / Alternate) | 🔨 1b (beats use song versions model later) |
+| Add to artist / project | ✅ |
+| Downloads intake (newest 80 audio files) | 🖥 4 |
+| Preserve beat into pCloud BEAT-LIBRARY + canonical index | 🖥 4 |
+
+## Player
+
+| Local feature | Web |
+|---|---|
+| Play / pause, seek | ✅ |
+| Previous / next over the current list (queue) | ✅ |
+| Download current track | ✅ |
+| Like current track (local only before) | ✅ |
+| Add note to current track (local only before) | ✅ |
+| Configurable keyboard shortcuts (play, next, previous) | ✅ |
+
+## Artists
+
+| Local feature | Web |
+|---|---|
+| Artist list, "who's here?" picker | ✅ artists = PEOPLE with role artist, "for artist" shortcuts |
+| Create artist with Apple Music search (confirmed, never auto-picked), Instagram, profile image | ✅ Apple Music search + confirm, Instagram · profile image needs a MusicKit key (later) |
+| Artist projects / tapes | ✅ |
+
+## PEOPLE / ProducerVerse
+
+| Local feature | Web |
+|---|---|
+| Directory, 8 groups in fixed order, alphabetical, archived hidden | ✅ |
+| Add / edit entry, producer group, parent company, contacts, notes | ✅ |
+| Import People / ProducerVerse JSON | ✅ |
+| Import ProducerVerse from XLSX / CSV (extra columns kept) | 🔨 3 |
+| One-way Octobill snapshot import (clients → labels, artists) | 🔨 3 |
+| Primary contact, typed relationships | 🔨 3 |
+| Group visibility toggles with counts | ✅ |
+| Versioned backups + restore | 🔨 3 (D1 Time Travel + export) |
+
+## GVNG
+
+| Local feature | Web |
+|---|---|
+| Chat (was not networked) | 🔨 2 real, shared |
+| Audience: OctoGVNG only / everyone online | 🔨 2 |
+| Online roster (was static) | 🔨 2 real presence |
+| Boop / talkback (was UI only) | 🔨 2 boop as a ping; voice later |
+| Octo assistant commands (storage, session status, wav…) | 🔨 2 web commands; storage/session ones 🖥 |
+
+## Studio sessions (local by nature)
+
+| Local feature | Web |
+|---|---|
+| Start session: artist, song, beat, producer, engineer, BPM/key/scale provenance, session folder + .ptx | 🖥 4 (web keeps the session record) |
+| Source readiness (32-bit float / 48 kHz…) | 🖥 4 |
+| Bounce watching, end review, deliver to pCloud MASTERS/MIXES/ROUGHS | 🖥 4 → delivered bounces appear as MUSIC versions |
+| Safe session folder/.ptx organization (lsof checks) | 🖥 4 |
+| Key confirmation (producer / Octo / Mixed In Key / engineer) | 🖥 4 |
+| Pro Tools bridge status, tempo write (disabled) | 🖥 4 |
+| Session history with beats auditioned / used | 🔨 4 web view of bridge data |
+| Notification outbox on delivery | 🔨 4 (no mail sent without Antonio's OK on the text) |
+
+## Settings / storage (local by nature)
+
+| Local feature | Web |
+|---|---|
+| Path setup (intake, sessions root, pCloud root) | 🖥 stays local |
+| pCloud capacity drawer | 🖥 stays local |
+| Portable state publish / pull | ✅ replaced: the web database is the shared state |
+| Installer, launcher, logs, lifecycle | 🖥 stays local |

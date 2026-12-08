@@ -16,7 +16,7 @@ function d1(db) {
   return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
 }
 
-const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql', '0004_library_parity.sql'];
 
 function makeEnv() {
   const db = new DatabaseSync(':memory:');

@@ -4,6 +4,7 @@
 // (legal name, PRO, IPI, publisher...) is admin-only.
 import { HttpError, ID_RE, body, isAdmin, json, now, parseList, requireAdmin, stringList, text } from './http.js';
 import { SEND_ITEM, SEND_ITEM_JOINS, SEND_STATS, sendRow } from './sends.js';
+import { appleMusicIn, instagramIn } from './library.js';
 
 export const GROUPS = [
   { key: 'octogvng', label: 'OctoGVNG' },
@@ -42,6 +43,8 @@ function personRow(r, admin) {
     emails: parseList(r.emails),
     phones: parseList(r.phones),
     notes: r.notes,
+    instagram: r.instagram ?? null,
+    appleMusic: r.apple_music ? JSON.parse(r.apple_music) : null,
     source: r.source,
     status: r.status,
     updatedAt: r.updated_at,
@@ -112,10 +115,13 @@ export async function createPerson(request, env, member) {
   const parentId = await parentRef(env, input.parentId, id);
   const t = now();
   await env.DB.prepare(
-    `INSERT INTO people (id, kind, name, roles, group_key, producer_group, parent_id, emails, phones, notes, source, created_at, updated_at, updated_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'octoverse-web', ?, ?, ?)`,
+    `INSERT INTO people (id, kind, name, roles, group_key, producer_group, parent_id, emails, phones, notes, instagram, apple_music, source, created_at, updated_at, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'octoverse-web', ?, ?, ?)`,
   )
-    .bind(id, f.kind, f.name, JSON.stringify(f.roles), f.group, f.producerGroup, parentId, JSON.stringify(f.emails), JSON.stringify(f.phones), f.notes, t, t, member)
+    .bind(
+      id, f.kind, f.name, JSON.stringify(f.roles), f.group, f.producerGroup, parentId, JSON.stringify(f.emails), JSON.stringify(f.phones), f.notes,
+      instagramIn(input.instagram) ?? null, appleMusicIn(input.appleMusic) ?? null, t, t, member,
+    )
     .run();
   return json({ person: personRow(await getPerson(env, id), isAdmin(env, member)) }, 201);
 }
@@ -127,11 +133,16 @@ export async function updatePerson(request, env, member, id) {
   const f = personFields(input, base);
   if (!f.name) throw new HttpError(400, 'Name is required.');
   const parentId = input.parentId === undefined ? row.parent_id : await parentRef(env, input.parentId, id);
+  const instagram = instagramIn(input.instagram);
+  const apple = appleMusicIn(input.appleMusic);
   await env.DB.prepare(
     `UPDATE people SET kind = ?, name = ?, roles = ?, group_key = ?, producer_group = ?, parent_id = ?, emails = ?, phones = ?, notes = ?,
-       updated_at = ?, updated_by = ? WHERE id = ?`,
+       instagram = ?, apple_music = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
   )
-    .bind(f.kind, f.name, JSON.stringify(f.roles), f.group, f.producerGroup, parentId, JSON.stringify(f.emails), JSON.stringify(f.phones), f.notes, now(), member, id)
+    .bind(
+      f.kind, f.name, JSON.stringify(f.roles), f.group, f.producerGroup, parentId, JSON.stringify(f.emails), JSON.stringify(f.phones), f.notes,
+      instagram === undefined ? row.instagram : instagram, apple === undefined ? row.apple_music : apple, now(), member, id,
+    )
     .run();
   return json({ person: personRow(await getPerson(env, id), isAdmin(env, member)) });
 }

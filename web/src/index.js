@@ -3,12 +3,15 @@ import { SourceError } from './sources.js';
 import { HttpError, isAdmin, json, now, setLike } from './http.js';
 import { archiveBeat, beatDetail, beatStream, checkLink, createBeat, getBeat, listBeats, setBeatTags, updateBeat } from './beats.js';
 import {
-  addComment, addVersion, archiveSong, archiveVersion, createSong, deleteComment, getSong, getVersion, listSongs,
+  addVersion, archiveSong, archiveVersion, createSong, getSong, getVersion, listSongs,
   setSongTags, songDetail, updateSong, updateVersion, versionStream, SONG_STATUSES, VERSION_KINDS,
 } from './music.js';
 import { archivePerson, createPerson, importPeople, listPeople, personDetail, updatePerson } from './people.js';
 import { activity, createSend, memberEvent, publicEvent, publicInfo, publicStream, revokeSend, sendByToken } from './sends.js';
 import { createTag, deleteTag, listTags, renameTag, tagItems } from './tags.js';
+import {
+  addComment, appleMusicSearch, archiveProject, createProject, deleteComment, listProjects, setCategories, setOrder, updateProject,
+} from './library.js';
 
 const PUBLIC_ASSET_PREFIX = '/p/';
 const ID = '([0-9a-f-]{32,36})';
@@ -96,13 +99,15 @@ async function route(request, env) {
   // BEATS
   if (path === '/api/beats' && method === 'GET') return listBeats(env, member);
   if (path === '/api/beats' && method === 'POST') return createBeat(request, env, member);
-  m = path.match(new RegExp(`^/api/beats/${ID}(/stream|/sends|/events|/tags|/like)?$`));
+  m = path.match(new RegExp(`^/api/beats/${ID}(/stream|/sends|/events|/tags|/like|/categories|/comments)?$`));
   if (m) {
     const [, id, sub] = m;
     if (!sub && method === 'GET') return beatDetail(env, member, id, origin);
     if (!sub && method === 'PATCH') return updateBeat(request, env, member, id);
     if (!sub && method === 'DELETE') return archiveBeat(env, id);
     if (sub === '/tags' && method === 'PUT') return setBeatTags(request, env, member, id);
+    if (sub === '/categories' && (method === 'PUT' || method === 'DELETE')) return setCategories(request, env, 'beat', id, method === 'DELETE');
+    if (sub === '/comments' && method === 'POST') return addComment(request, env, member, 'beat', id);
     if (sub === '/stream' && method === 'GET') return beatStream(request, env, id);
     if (sub === '/like' && (method === 'POST' || method === 'DELETE')) {
       await getBeat(env, id);
@@ -118,7 +123,7 @@ async function route(request, env) {
   // MUSIC
   if (path === '/api/songs' && method === 'GET') return listSongs(env, member);
   if (path === '/api/songs' && method === 'POST') return createSong(request, env, member);
-  m = path.match(new RegExp(`^/api/songs/${ID}(/tags|/like|/comments|/versions)?$`));
+  m = path.match(new RegExp(`^/api/songs/${ID}(/tags|/like|/comments|/versions|/categories)?$`));
   if (m) {
     const [, id, sub] = m;
     if (!sub && method === 'GET') return songDetail(env, member, id, origin);
@@ -130,7 +135,8 @@ async function route(request, env) {
       await setLike(env, member, 'song', id, method === 'POST');
       return json({ ok: true });
     }
-    if (sub === '/comments' && method === 'POST') return addComment(request, env, member, id);
+    if (sub === '/comments' && method === 'POST') return addComment(request, env, member, 'song', id);
+    if (sub === '/categories' && (method === 'PUT' || method === 'DELETE')) return setCategories(request, env, 'song', id, method === 'DELETE');
     if (sub === '/versions' && method === 'POST') return addVersion(request, env, member, id);
     notAllowed();
   }
@@ -147,6 +153,18 @@ async function route(request, env) {
   }
   m = path.match(new RegExp(`^/api/comments/${ID}$`));
   if (m && method === 'DELETE') return deleteComment(env, member, m[1]);
+
+  // LIBRARY
+  if (path === '/api/order' && method === 'PUT') return setOrder(request, env);
+  if (path === '/api/projects' && method === 'GET') return listProjects(env);
+  if (path === '/api/projects' && method === 'POST') return createProject(request, env, member);
+  m = path.match(new RegExp(`^/api/projects/${ID}$`));
+  if (m) {
+    if (method === 'PATCH') return updateProject(request, env, m[1]);
+    if (method === 'DELETE') return archiveProject(env, member, m[1]);
+    notAllowed();
+  }
+  if (path === '/api/apple-music/search' && method === 'GET') return appleMusicSearch(request);
 
   // PEOPLE
   if (path === '/api/people' && method === 'GET') return listPeople(env, member);
