@@ -61,11 +61,11 @@ Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
 | Directory, 8 groups in fixed order, alphabetical, archived hidden | ✅ |
 | Add / edit entry, producer group, parent company, contacts, notes | ✅ |
 | Import People / ProducerVerse JSON | ✅ |
-| Import ProducerVerse from XLSX / CSV (extra columns kept) | 🔨 3 |
-| One-way Octobill snapshot import (clients → labels, artists) | 🔨 3 |
-| Primary contact, typed relationships | 🔨 3 |
+| Import ProducerVerse from XLSX / CSV (extra columns kept) | ✅ read in the browser, preview first, same stable ids as the local app; extra columns admin-only |
+| One-way Octobill snapshot import (clients → labels, artists) | ✅ seed mode: adds new entries only, never overwrites; billing data never leaves the browser |
+| Primary contact, typed relationships | ✅ signed to, managed by, published by, works at/with, produces for, member of, related to — shown both ways |
 | Group visibility toggles with counts | ✅ |
-| Versioned backups + restore | 🔨 3 (D1 Time Travel + export) |
+| Versioned backups + restore | ✅ automatic before every import/restore + by hand, last 30 kept, download, restore (undoable), JSON export; plus D1 Time Travel |
 
 ## GVNG
 

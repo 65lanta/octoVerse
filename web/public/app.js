@@ -100,7 +100,7 @@ const COLUMNS = {
   ],
   people: [
     { label: 'ROLE', cls: 'cell', w: 'minmax(0, 1fr)', v: (p) => (p.roles || []).join(', ') || '—' },
-    { label: 'LABEL / CONTACT', cls: 'cell hide-sm', w: 'minmax(0, 1.3fr)', v: (p) => p.parentName || (p.emails || [])[0] || (p.phones || [])[0] || '—' },
+    { label: 'LABEL / CONTACT', cls: 'cell hide-sm', w: 'minmax(0, 1.3fr)', v: (p) => p.parentName || p.primaryContact || (p.emails || [])[0] || (p.phones || [])[0] || '—' },
     { label: 'SENT', cls: 'num', w: '50px', v: (p) => (p.sends ? String(p.sends) : '—') },
     { label: 'LAST SENT', cls: 'num hide-sm', w: '90px', v: (p) => (p.lastSentAt ? ago(p.lastSentAt) : '—') },
   ],
@@ -210,6 +210,7 @@ function setView(view) {
   $('#add-item').textContent = v.add;
   $('#search').placeholder = v.search;
   $('#import-people').hidden = !(isAdmin() && view === 'people');
+  $('#people-backups').hidden = !(isAdmin() && view === 'people');
   $('#empty').textContent = v.empty;
   if (changed) {
     state.tags.clear();
@@ -1290,7 +1291,7 @@ async function showPerson(id) {
     return;
   }
   if (!isSelected('person', id)) return;
-  const { person: p, sends } = data;
+  const { person: p, sends, relationships = [] } = data;
   const reopen = () => showPerson(id);
   const group = state.groups.find((g) => g.key === p.group);
   const extra = p.extra ? extraList(p.extra) : [];
@@ -1311,11 +1312,13 @@ async function showPerson(id) {
           (p.emails || []).map((e) => h('li', {}, h('a', { href: `mailto:${e}` }, e))),
           (p.phones || []).map((t) => h('li', {}, h('a', { href: `tel:${t.replace(/[^+\d]/g, '')}` }, t))))
       : null,
+    p.primaryContact ? h('p', { class: 'primary-contact' }, h('small', {}, 'PRIMARY CONTACT'), p.primaryContact) : null,
     p.notes ? h('p', { class: 'notes' }, p.notes) : null,
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn btn-small', type: 'button', onclick: () => openPersonDialog(p) }, 'EDIT'),
       isAdmin() ? removeButton('REMOVE', `Remove ${p.name} from PEOPLE? Links already sent keep working.`, `/api/people/${p.id}`, async () => { await refresh(); closeSide(); }) : null,
       h('button', { class: 'btn btn-small', type: 'button', onclick: closeSide }, 'CLOSE')),
+    relationshipsBlock(p, relationships, reopen),
     extra.length ? h('h3', {}, 'PRIVATE (ADMINS ONLY)') : null,
     extra.length ? h('dl', { class: 'extra' }, extra.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])) : null,
     h('h3', {}, `SENT TO ${p.name.toUpperCase()} (${sends.length})`),
@@ -1325,6 +1328,57 @@ async function showPerson(id) {
     p.updatedBy ? h('p', { class: 'sub' }, `updated by ${short(p.updatedBy)} ${ago(p.updatedAt)} · ${p.source || ''}`) : null,
   ].flat(Infinity).filter(Boolean));
   paintBars(side);
+}
+
+// Typed links between people ("signed to", "managed by"…), both directions.
+const REL_TYPES = [
+  ['signed_to', 'signed to'], ['managed_by', 'managed by'], ['published_by', 'published by'], ['works_at', 'works at'],
+  ['works_with', 'works with'], ['produces_for', 'produces for'], ['member_of', 'member of'], ['other', 'related to'],
+];
+
+function relationshipsBlock(p, rels, reopen) {
+  const list = h('ul', { class: 'rels' }, rels.map((r) => h('li', {},
+    h('span', { class: 'rel-type' }, r.label),
+    h('a', { href: '#', onclick: (e) => { e.preventDefault(); select('person', r.personId); } }, r.personName),
+    r.note ? h('small', {}, r.note) : null,
+    h('button', { class: 'gv-del rel-del', type: 'button', 'aria-label': `Remove ${r.label} ${r.personName}`, onclick: async () => {
+      if (!confirm(`Remove “${p.name} ${r.label} ${r.personName}”?`)) return;
+      try {
+        await api(`/api/relationships/${r.id}`, { method: 'DELETE' });
+        reopen();
+      } catch (err) {
+        toast(err.message);
+      }
+    } }, '×'))));
+  const f = h('form', { class: 'rel-form', hidden: true },
+    h('select', { name: 'type', 'aria-label': 'Relationship' }, REL_TYPES.map(([v, l]) => h('option', { value: v }, l))),
+    h('input', { name: 'to', list: 'people-options', placeholder: 'Name in PEOPLE', autocomplete: 'off', required: true, 'aria-label': 'Who' }),
+    h('input', { name: 'note', maxlength: '300', placeholder: 'Note (optional)', autocomplete: 'off', 'aria-label': 'Note' }),
+    h('button', { class: 'btn btn-small btn-primary', type: 'submit' }, 'ADD'),
+    h('p', { class: 'error' }));
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    const name = String(fd.get('to')).trim().toLowerCase();
+    const matches = state.people.filter((x) => x.name.toLowerCase() === name && x.id !== p.id);
+    if (matches.length !== 1) {
+      $('.error', f).textContent = matches.length ? 'Several people have that name — pick from the list.' : 'Pick someone already in PEOPLE (add them first).';
+      return;
+    }
+    try {
+      await api(`/api/people/${p.id}/relationships`, { method: 'POST', body: { type: fd.get('type'), toId: matches[0].id, note: fd.get('note') } });
+      reopen();
+    } catch (err) {
+      $('.error', f).textContent = err.message;
+    }
+  });
+  return [
+    h('div', { class: 'h3-row' },
+      h('h3', {}, `RELATIONSHIPS (${rels.length})`),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => { f.hidden = !f.hidden; if (!f.hidden) f.to.focus(); } }, '+ LINK')),
+    rels.length ? list : h('p', { class: 'sub' }, 'No links yet: signed to, managed by, published by, works with…'),
+    f,
+  ];
 }
 
 // ---------- activity ----------
@@ -1754,6 +1808,7 @@ function openPersonDialog(p) {
     personForm.emails.value = (p.emails || []).join(', ');
     personForm.phones.value = (p.phones || []).join(', ');
     personForm.notes.value = p.notes || '';
+    personForm.primaryContact.value = p.primaryContact || '';
     personForm.instagram.value = p.instagram || '';
   }
   $('.apple-results', personForm).replaceChildren(
@@ -1779,37 +1834,106 @@ const importDialog = $('#import-dialog');
 const importForm = $('#import-form');
 $('#import-people').addEventListener('click', () => {
   importForm.reset();
+  importReads = [];
+  $('.import-preview', importForm).replaceChildren();
   $('.import-status', importForm).textContent = '';
   $('.error', importForm).textContent = '';
   importDialog.showModal();
 });
+let importReads = [];
+importForm.files.addEventListener('change', async () => {
+  const preview = $('.import-preview', importForm);
+  const err = $('.error', importForm);
+  err.textContent = '';
+  $('.import-status', importForm).textContent = '';
+  importReads = [];
+  preview.replaceChildren();
+  for (const f of importForm.files.files) {
+    try {
+      const r = await readPeopleFile(f);
+      importReads.push(r);
+      preview.append(h('li', {}, h('b', {}, f.name), h('span', { class: 'chip' }, r.kind), h('small', {}, r.summary)));
+    } catch (ex) {
+      preview.append(h('li', { class: 'bad' }, h('b', {}, f.name), h('small', {}, ex.message)));
+    }
+  }
+});
+
 importForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('.error', importForm);
   const status = $('.import-status', importForm);
   err.textContent = '';
-  const files = [...importForm.files.files];
-  if (!files.length) { err.textContent = 'Pick at least one JSON file.'; return; }
+  if (!importReads.length) { err.textContent = 'Pick a file that can be imported.'; return; }
   try {
-    const parsed = [];
-    for (const f of files) {
-      try {
-        parsed.push(JSON.parse(await f.text()));
-      } catch {
-        throw new Error(`${f.name} is not valid JSON.`);
-      }
+    const done = [];
+    for (const r of importReads) {
+      status.className = 'import-status link-status';
+      status.textContent = `Importing ${r.kind}…`;
+      const res = await api('/api/people/import', { method: 'POST', body: { files: [r.file], mode: r.mode, label: r.kind } });
+      done.push(res.mode === 'seed'
+        ? `${r.kind}: ${res.created} new, ${res.unchanged} already there (left as they are)`
+        : `${r.kind}: ${res.created} new, ${res.updated} updated${res.skipped ? `, ${res.skipped} skipped (no name)` : ''}`);
     }
-    status.className = 'link-status';
-    status.textContent = 'Importing…';
-    const r = await api('/api/people/import', { method: 'POST', body: { files: parsed } });
-    status.className = 'link-status ok';
-    status.textContent = `✓ ${plural(r.imported, 'person')} imported${r.skipped ? `, ${r.skipped} skipped (no name)` : ''}`;
+    status.className = 'import-status link-status ok';
+    status.textContent = `✓ ${done.join(' · ')} — backup saved first (BACKUPS)`;
+    importReads = [];
     await refresh();
   } catch (ex) {
     status.textContent = '';
     err.textContent = ex.message;
   }
 });
+
+// versioned PEOPLE backups (admins)
+async function openBackups() {
+  const box = h('div', { class: 'backups' }, h('p', { class: 'sub' }, 'Loading…'));
+  const render = async () => {
+    let data;
+    try {
+      data = await api('/api/people/backups');
+    } catch (err) {
+      box.replaceChildren(h('p', { class: 'error' }, err.message));
+      return;
+    }
+    box.replaceChildren(
+      data.backups.length
+        ? h('ul', { class: 'backup-list' }, data.backups.map((b) => h('li', {},
+            h('div', {}, h('b', {}, new Date(b.createdAt).toLocaleString()), h('small', {}, `${b.reason} · ${`${b.people} ${b.people === 1 ? 'person' : 'people'}`} · ${bytes(b.bytes)} · ${short(b.createdBy)}`)),
+            h('a', { class: 'btn btn-small', href: `/api/people/backups/${b.id}`, download: '' }, 'DOWNLOAD'),
+            h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+              if (!confirm(`Restore PEOPLE to ${new Date(b.createdAt).toLocaleString()} (${`${b.people} ${b.people === 1 ? 'person' : 'people'}`})?\n\nPeople added since then are archived, edits since then are undone, relationships are replaced. A backup of the current state is taken first, so you can undo this.`)) return;
+              try {
+                const r = await api(`/api/people/backups/${b.id}/restore`, { method: 'POST' });
+                toast(`Restored: ${`${r.imported} ${r.imported === 1 ? 'person' : 'people'}`}`);
+                await refresh();
+                render();
+              } catch (err) {
+                toast(err.message);
+              }
+            } }, 'RESTORE'))))
+        : h('p', { class: 'sub' }, 'No backups yet. One is taken automatically before every import and restore.'),
+    );
+  };
+  openModal(h('div', {},
+    h('h2', {}, 'PEOPLE BACKUPS'),
+    h('p', { class: 'hint' }, 'Full copies of PEOPLE, including the private fields — admins only. The newest 30 are kept. Cloudflare also keeps a point-in-time copy of the whole database (D1 Time Travel).'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: async () => {
+        try {
+          await api('/api/people/backups', { method: 'POST' });
+          toast('Backup saved');
+          render();
+        } catch (err) {
+          toast(err.message);
+        }
+      } }, 'BACK UP NOW'),
+      h('a', { class: 'btn btn-small', href: '/api/people/export', download: '' }, 'EXPORT JSON')),
+    box,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'CLOSE'))));
+  render();
+}
+$('#people-backups').addEventListener('click', openBackups);
 
 $('#add-item').addEventListener('click', () => {
   if (state.view === 'music') return openSongDialog();

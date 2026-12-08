@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/app.css">
   <script src="/music-domain.js" defer></script>
   <script src="/gvng.js" defer></script>
+  <script src="/people-import.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body class="view-beats">
@@ -29,6 +30,7 @@
     </label>
     <button id="manage-tags" class="btn" type="button" hidden>TAGS</button>
     <button id="import-people" class="btn" type="button" hidden>IMPORT</button>
+    <button id="people-backups" class="btn" type="button" hidden>BACKUPS</button>
     <button id="add-item" class="btn btn-primary" type="button">+ ADD</button>
     <button id="me" class="me" type="button"></button>
   </header>
@@ -212,6 +214,7 @@
         </label>
       </div>
       <label class="field"><span>Signed to / part of</span><select name="parentId" class="parent-select"></select></label>
+      <label class="field"><span>Primary contact</span><input name="primaryContact" maxlength="200" placeholder="Who to talk to: name, manager, email…" autocomplete="off"></label>
       <div class="grid2">
         <label class="field"><span>Emails</span><input name="emails" placeholder="a@b.com, c@d.com" autocomplete="off"></label>
         <label class="field"><span>Phones</span><input name="phones" autocomplete="off"></label>
@@ -237,9 +240,10 @@
   <dialog id="import-dialog" class="dialog">
     <form id="import-form" method="dialog" novalidate>
       <h2>IMPORT PEOPLE</h2>
-      <p class="hint">Pick the People and/or ProducerVerse JSON exported from the octoVerse app (<code>OCTOVERSE_PEOPLE_V2</code>, <code>OCTOVERSE_PRODUCERVERSE_V2</code>). Importing again updates the same people instead of duplicating them.</p>
+      <p class="hint">Pick any of: the ProducerVerse sheet (<b>.xlsx</b> or <b>.csv</b>, first sheet, first row = headers; extra columns are kept), the People / ProducerVerse JSON exported from the octoVerse app, or an <b>Octobill client/artist backup</b> (one-way seed: clients become labels, artists are linked to them; existing entries are never overwritten and billing data is ignored). Importing the same file again updates instead of duplicating. A backup of PEOPLE is taken first.</p>
       <p class="hint small">Names, roles, emails and phones become visible to every signed-in GVNG member. Everything else in the record (legal name, PRO, IPI, publisher…) is stored too but only admins can see it.</p>
-      <label class="field"><span>Files</span><input name="files" type="file" accept=".json,application/json" multiple></label>
+      <label class="field"><span>Files</span><input name="files" type="file" accept=".json,.xlsx,.csv,.tsv,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple></label>
+      <ul class="import-preview" aria-live="polite"></ul>
       <p class="import-status link-status" role="status"></p>
       <p class="error" role="alert"></p>
       <div class="actions">

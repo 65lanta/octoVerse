@@ -6,7 +6,10 @@ import {
   addVersion, archiveSong, archiveVersion, createSong, getSong, getVersion, listSongs,
   setSongTags, songDetail, updateSong, updateVersion, versionStream, SONG_STATUSES, VERSION_KINDS,
 } from './music.js';
-import { archivePerson, createPerson, importPeople, listPeople, personDetail, updatePerson } from './people.js';
+import {
+  addRelationship, archivePerson, createBackup, createPerson, deleteRelationship, downloadBackup, exportPeople, importPeople, listBackups,
+  listPeople, personDetail, restoreBackup, updatePerson,
+} from './people.js';
 import { activity, createSend, memberEvent, publicEvent, publicInfo, publicStream, revokeSend, sendByToken } from './sends.js';
 import { createTag, deleteTag, listTags, renameTag, tagItems } from './tags.js';
 import {
@@ -184,6 +187,19 @@ async function route(request, env) {
   if (path === '/api/people' && method === 'GET') return listPeople(env, member);
   if (path === '/api/people' && method === 'POST') return createPerson(request, env, member);
   if (path === '/api/people/import' && method === 'POST') return importPeople(request, env, member);
+  if (path === '/api/people/export' && method === 'GET') return exportPeople(env, member);
+  if (path === '/api/people/backups' && method === 'GET') return listBackups(env, member);
+  if (path === '/api/people/backups' && method === 'POST') return createBackup(env, member);
+  m = path.match(new RegExp(`^/api/people/backups/${ID}(/restore)?$`));
+  if (m) {
+    if (!m[2] && method === 'GET') return downloadBackup(env, member, m[1]);
+    if (m[2] && method === 'POST') return restoreBackup(env, member, m[1]);
+    notAllowed();
+  }
+  m = path.match(new RegExp(`^/api/people/${ID}/relationships$`));
+  if (m && method === 'POST') return addRelationship(request, env, member, m[1]);
+  m = path.match(new RegExp(`^/api/relationships/${ID}$`));
+  if (m && method === 'DELETE') return deleteRelationship(env, member, m[1]);
   m = path.match(new RegExp(`^/api/people/${ID}$`));
   if (m) {
     if (method === 'GET') return personDetail(env, member, m[1], origin);

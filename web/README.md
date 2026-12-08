@@ -34,9 +34,15 @@ played and downloaded each link it sends.
   working immediately. Removing never touches the file in the cloud.
 - **Songs:** add a song with or without a first version, then **+ VERSION**
   for every new mix. Each version has its own SEND box and link stats.
-- **People:** members add and edit people; admins remove them and can
-  **IMPORT** the `OCTOVERSE_PEOPLE_V2` / `OCTOVERSE_PRODUCERVERSE_V2` JSON
-  exported by the local app (re-importing updates by id). Members see names,
+- **People:** members add and edit people (with a primary contact) and link
+  them (signed to, managed by, published by…); admins remove them and can
+  **IMPORT** the ProducerVerse sheet (.xlsx / .csv, read in the browser), the
+  `OCTOVERSE_PEOPLE_V2` / `OCTOVERSE_PRODUCERVERSE_V2` JSON exported by the
+  local app (re-importing updates by id), or an Octobill client/artist backup
+  (one-way seed: only names, address and contact are read, existing entries
+  are never overwritten). **BACKUPS** keeps the last 30 full copies of PEOPLE
+  (one is taken before every import and restore), with download, restore and
+  JSON export. Members see names,
   roles, emails and phones; the rest of an imported record (legal name, PRO,
   IPI, publisher…) is returned to admins only. Typing a PEOPLE name in a SEND
   box links the send to that person, and their page lists everything sent to

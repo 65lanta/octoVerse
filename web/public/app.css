@@ -412,3 +412,28 @@ a.btn { text-decoration: none; display: inline-block; }
   .gv-chat { height: calc(100vh - 150px - var(--player-h)); min-height: 380px; }
   .gv-side { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* ---------- PEOPLE parity (phase 3) ---------- */
+.primary-contact { margin: 10px 0 0; display: flex; flex-direction: column; }
+.primary-contact small { font-size: 10px; letter-spacing: .12em; color: var(--faint); }
+.rels { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rels li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.rels .rel-type { color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; min-width: 92px; }
+.rels a { color: var(--text); }
+.rels small { color: var(--faint); flex-basis: 100%; padding-left: 100px; }
+.rels .rel-del { visibility: visible; margin-left: auto; }
+.rel-form { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px; margin-top: 8px; }
+.rel-form[hidden] { display: none; }
+.rel-form select, .rel-form input { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 7px 8px; font: inherit; font-size: 13px; min-width: 0; }
+.rel-form input[name="note"] { grid-column: 1 / -1; }
+.rel-form button { grid-column: 1 / -1; justify-self: start; }
+.rel-form .error { grid-column: 1 / -1; margin: 0; }
+.import-preview { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.import-preview li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.import-preview li small { flex-basis: 100%; color: var(--muted); overflow-wrap: anywhere; }
+.import-preview li.bad { border-color: var(--danger); }
+.import-preview li.bad small { color: var(--danger); }
+.backup-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.backup-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.backup-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.backup-list small { color: var(--muted); font-size: 12px; }
