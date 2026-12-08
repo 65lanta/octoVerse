@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "octoverse",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "eedf06e0-08e2-40ea-a985-7bf70f9e75c8",
       "migrations_dir": "migrations"
     }
   ],
@@ -24,5 +24,7 @@
     // Comma-separated emails that can create, rename and delete tags and tag beats in bulk.
     "ADMIN_EMAILS": ""
   },
+  "routes": [{ "pattern": "verse.octogvng.com", "custom_domain": true }],
+  "workers_dev": false,
   "observability": { "enabled": true }
 }
