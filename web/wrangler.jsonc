@@ -26,5 +26,7 @@
   },
   "routes": [{ "pattern": "verse.octogvng.com", "custom_domain": true }],
   "workers_dev": false,
+  // Keep request.url on localhost under `wrangler dev` (dev login only works there).
+  "dev": { "host": "localhost" },
   "observability": { "enabled": true }
 }

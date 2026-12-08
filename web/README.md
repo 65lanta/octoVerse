@@ -1,10 +1,20 @@
-# octoVerse web — beats
+# octoVerse web
 
-Shared beat library for the GVNG, with tracked links for sending beats.
+The GVNG's shared octoVerse in the browser, at three sections:
 
-**Audio never lives here.** Every beat stays in its owner's Dropbox or pCloud.
-octoVerse stores only the share link plus metadata (producer, BPM, key, tags,
-notes), and records who opened, played and downloaded each link it sends.
+- **BEATS:** the shared beat library.
+- **MUSIC:** songs and their versions (demo, rough, mixes, master…), each
+  version linked to the beat it was made on, with likes and comments
+  (optionally pinned to a version and a time in the track).
+- **PEOPLE:** the shared directory (OctoGVNG, A&Rs, artists, ProducerVerse,
+  labels, engineers, sync, music supervisors), used as the recipient picker
+  when sending.
+
+Beats and song versions can both be sent as tracked links.
+
+**Audio never lives here.** Every file stays in its owner's Dropbox or pCloud.
+octoVerse stores only the share link plus metadata, and records who opened,
+played and downloaded each link it sends.
 
 ## How it works
 
@@ -20,8 +30,17 @@ notes), and records who opened, played and downloaded each link it sends.
 - **Tags:** admins (emails in `ADMIN_EMAILS`) create, rename and delete tags
   from the **TAGS** panel, and can tick several beats to add or remove a tag on
   all of them at once. Everyone else can only put existing tags on beats.
-- **Revoke:** a revoked link, or a removed beat, stops working immediately.
-  Removing a beat never touches the file in the cloud.
+- **Revoke:** a revoked link, or a removed beat, song or version, stops
+  working immediately. Removing never touches the file in the cloud.
+- **Songs:** add a song with or without a first version, then **+ VERSION**
+  for every new mix. Each version has its own SEND box and link stats.
+- **People:** members add and edit people; admins remove them and can
+  **IMPORT** the `OCTOVERSE_PEOPLE_V2` / `OCTOVERSE_PRODUCERVERSE_V2` JSON
+  exported by the local app (re-importing updates by id). Members see names,
+  roles, emails and phones; the rest of an imported record (legal name, PRO,
+  IPI, publisher…) is returned to admins only. Typing a PEOPLE name in a SEND
+  box links the send to that person, and their page lists everything sent to
+  them and whether they listened.
 
 Plays that happen directly in Dropbox/pCloud, outside an octoVerse link, are
 not visible.
@@ -31,7 +50,7 @@ not visible.
 | Piece | Use |
 |---|---|
 | Workers | API, stream proxy, static files (`src/`, `public/`) |
-| D1 | beats, links, listen events (`migrations/`) |
+| D1 | beats, songs, versions, people, links, listen events, likes, comments (`migrations/`) |
 | Access | GVNG login with an emailed one-time code |
 
 Security notes:
@@ -51,12 +70,13 @@ Security notes:
 cd web
 npm install
 npm run db:migrate:local
-printf 'DEV_USER_EMAIL=you@example.com\nADMIN_EMAILS=you@example.com\n' > .dev.vars
+printf 'DEV_USER_EMAIL=you@example.com\nADMIN_EMAILS=you@example.com\nACCESS_TEAM_DOMAIN=\nACCESS_AUD=\n' > .dev.vars
 npm run dev
 ```
 
 `DEV_USER_EMAIL` logs you in automatically, but only on `localhost` and only
-while `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` are empty.
+while `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` are empty (the empty values in
+`.dev.vars` override the production ones in `wrangler.jsonc`).
 
 Tests (Node 22+, uses the built-in `node:sqlite`):
 

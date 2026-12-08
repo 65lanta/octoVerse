@@ -4,36 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>octoVerse — Beats</title>
+  <title>octoVerse</title>
   <link rel="icon" href="/p/octoverse-icon-192.png">
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
-<body>
+<body class="view-beats">
   <header class="top">
     <div class="brand">
       <img src="/p/octogvng-mark-white.png" alt="" class="brand-mark">
       <span class="brand-name">octoVerse</span>
-      <span class="brand-leg">BEATS</span>
     </div>
+    <nav class="views" aria-label="Sections">
+      <a href="#beats" data-view="beats">BEATS</a>
+      <a href="#music" data-view="music">MUSIC</a>
+      <a href="#people" data-view="people">PEOPLE</a>
+    </nav>
     <label class="search">
-      <span class="sr">Search beats</span>
-      <input id="search" type="search" placeholder="Search title, producer, tag, key" autocomplete="off">
+      <span class="sr">Search</span>
+      <input id="search" type="search" placeholder="Search" autocomplete="off">
     </label>
     <button id="manage-tags" class="btn" type="button" hidden>TAGS</button>
-    <button id="add-beat" class="btn btn-primary" type="button">+ ADD BEAT</button>
+    <button id="import-people" class="btn" type="button" hidden>IMPORT</button>
+    <button id="add-item" class="btn btn-primary" type="button">+ ADD</button>
     <span id="me" class="me"></span>
   </header>
 
-  <nav id="tags" class="tags" aria-label="Filter by tag"></nav>
+  <nav id="tags" class="tags" aria-label="Filter"></nav>
 
   <main class="layout">
-    <section class="library" aria-label="Beat library">
-      <div class="lib-head">
-        <span>TITLE</span><span>PRODUCER</span><span>BPM</span><span>KEY</span><span>LINKS</span><span>LAST HEARD</span>
-      </div>
-      <ol id="beats" class="beats"></ol>
-      <p id="empty" class="empty" hidden>No beats yet. Paste a Dropbox or pCloud link with <b>+ ADD BEAT</b>. The file stays in your cloud.</p>
+    <section class="library" aria-label="Library">
+      <div id="lib-head" class="lib-head"></div>
+      <ol id="list" class="beats"></ol>
+      <p id="empty" class="empty" hidden></p>
     </section>
     <aside id="side" class="side" aria-live="polite"></aside>
   </main>
@@ -49,6 +52,16 @@
   </div>
 
   <datalist id="tag-options"></datalist>
+  <datalist id="people-options"></datalist>
+  <datalist id="role-options">
+    <option value="artist"></option>
+    <option value="producer"></option>
+    <option value="label"></option>
+    <option value="a&amp;r"></option>
+    <option value="engineer"></option>
+    <option value="sync"></option>
+    <option value="music supervisor"></option>
+  </datalist>
 
   <footer class="player" id="player">
     <button id="pl-toggle" class="tp" type="button" aria-label="Play" disabled>
@@ -57,7 +70,7 @@
     </button>
     <div class="pl-info">
       <div id="pl-title" class="pl-title">Nothing playing</div>
-      <div id="pl-sub" class="pl-sub">Pick a beat</div>
+      <div id="pl-sub" class="pl-sub">Pick a beat or a song</div>
     </div>
     <span id="pl-time" class="pl-time">0:00</span>
     <input id="pl-seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
@@ -73,7 +86,7 @@
         <span>Share link</span>
         <input name="link" type="url" required placeholder="https://www.dropbox.com/scl/fi/… or https://u.pcloud.link/publink/show?code=…">
       </label>
-      <div id="link-status" class="link-status" role="status"></div>
+      <div class="link-status" role="status"></div>
       <div class="grid2">
         <label class="field"><span>Title</span><input name="title" maxlength="200"></label>
         <label class="field"><span>Producer</span><input name="producer" maxlength="120"></label>
@@ -81,12 +94,87 @@
         <label class="field"><span>Key</span><input name="key" maxlength="20" placeholder="F# min"></label>
       </div>
       <label class="field"><span>Tags</span><input name="tags" list="tag-options" placeholder="dark, melodic, drill" autocomplete="off"></label>
-      <p class="hint small" id="tags-hint"></p>
+      <p class="hint small tags-hint"></p>
       <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
-      <p id="add-error" class="error" role="alert"></p>
+      <p class="error" role="alert"></p>
       <div class="actions">
         <button type="button" class="btn" data-close>CANCEL</button>
-        <button type="submit" class="btn btn-primary" id="add-save">SAVE</button>
+        <button type="submit" class="btn btn-primary">SAVE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="song-dialog" class="dialog">
+    <form id="song-form" method="dialog" novalidate>
+      <h2 class="dlg-title">ADD SONG</h2>
+      <p class="hint">A song collects its versions (demo, mixes, master…). Each version is a Dropbox or pCloud link — the files stay in your cloud.</p>
+      <fieldset class="first-version">
+        <label class="field">
+          <span>First version link (optional)</span>
+          <input name="link" type="url" placeholder="https://www.dropbox.com/scl/fi/… or https://u.pcloud.link/…">
+        </label>
+        <div class="link-status" role="status"></div>
+        <div class="grid2">
+          <label class="field"><span>Version label</span><input name="label" maxlength="80" placeholder="v1"></label>
+          <label class="field"><span>Kind</span><select name="kind" class="kind-select"></select></label>
+        </div>
+      </fieldset>
+      <div class="grid2">
+        <label class="field"><span>Title</span><input name="title" maxlength="200"></label>
+        <label class="field"><span>Artist</span><input name="artist" maxlength="120" list="people-options"></label>
+        <label class="field"><span>Project</span><input name="project" maxlength="120" placeholder="Album, EP, tape…"></label>
+        <label class="field"><span>Status</span><select name="status" class="status-select"></select></label>
+      </div>
+      <label class="field"><span>Made on beat</span><select name="beatId" class="beat-select"></select></label>
+      <label class="field"><span>Tags</span><input name="tags" list="tag-options" autocomplete="off"></label>
+      <p class="hint small tags-hint"></p>
+      <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="4000"></textarea></label>
+      <p class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>CANCEL</button>
+        <button type="submit" class="btn btn-primary">SAVE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="person-dialog" class="dialog">
+    <form id="person-form" method="dialog" novalidate>
+      <h2 class="dlg-title">ADD PERSON</h2>
+      <div class="grid2">
+        <label class="field"><span>Name</span><input name="name" maxlength="160" required></label>
+        <label class="field"><span>Type</span>
+          <select name="kind"><option value="person">Person</option><option value="organization">Company / label</option></select>
+        </label>
+        <label class="field"><span>Roles</span><input name="roles" list="role-options" placeholder="artist, producer…" autocomplete="off"></label>
+        <label class="field"><span>Producer group</span>
+          <select name="producerGroup"><option value="">—</option><option value="OctoGVNG">OctoGVNG</option><option value="Community">ProducerVerse community</option></select>
+        </label>
+      </div>
+      <label class="field"><span>Signed to / part of</span><select name="parentId" class="parent-select"></select></label>
+      <div class="grid2">
+        <label class="field"><span>Emails</span><input name="emails" placeholder="a@b.com, c@d.com" autocomplete="off"></label>
+        <label class="field"><span>Phones</span><input name="phones" autocomplete="off"></label>
+      </div>
+      <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="4000"></textarea></label>
+      <p class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>CANCEL</button>
+        <button type="submit" class="btn btn-primary">SAVE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" class="dialog">
+    <form id="import-form" method="dialog" novalidate>
+      <h2>IMPORT PEOPLE</h2>
+      <p class="hint">Pick the People and/or ProducerVerse JSON exported from the octoVerse app (<code>OCTOVERSE_PEOPLE_V2</code>, <code>OCTOVERSE_PRODUCERVERSE_V2</code>). Importing again updates the same people instead of duplicating them.</p>
+      <p class="hint small">Names, roles, emails and phones become visible to every signed-in GVNG member. Everything else in the record (legal name, PRO, IPI, publisher…) is stored too but only admins can see it.</p>
+      <label class="field"><span>Files</span><input name="files" type="file" accept=".json,application/json" multiple></label>
+      <p class="import-status link-status" role="status"></p>
+      <p class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>CLOSE</button>
+        <button type="submit" class="btn btn-primary">IMPORT</button>
       </div>
     </form>
   </dialog>
@@ -94,7 +182,7 @@
   <dialog id="tags-dialog" class="dialog">
     <form id="new-tag-form" class="new-tag" novalidate>
       <h2>TAGS</h2>
-      <p class="hint">Only admins create, rename and delete tags. Everyone can put existing tags on beats.</p>
+      <p class="hint">Only admins create, rename and delete tags. Everyone can put existing tags on beats and songs.</p>
       <div class="new-tag-row">
         <input name="name" maxlength="40" placeholder="New tag" autocomplete="off" required>
         <button class="btn btn-primary" type="submit">CREATE</button>
