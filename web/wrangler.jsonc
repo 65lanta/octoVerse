@@ -19,10 +19,10 @@
   ],
   "vars": {
     // Filled in after Cloudflare Access is set up (see README).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    "ACCESS_TEAM_DOMAIN": "https://lucky-sunset-9d27.cloudflareaccess.com",
+    "ACCESS_AUD": "d671f595a5ebd3296e950607402fc5ddf8da56acdde566816fff0e7ea41f75bb",
     // Comma-separated emails that can create, rename and delete tags and tag beats in bulk.
-    "ADMIN_EMAILS": ""
+    "ADMIN_EMAILS": "espanto991@gmail.com"
   },
   "routes": [{ "pattern": "verse.octogvng.com", "custom_domain": true }],
   "workers_dev": false,
