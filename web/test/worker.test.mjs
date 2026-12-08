@@ -16,16 +16,18 @@ function d1(db) {
   return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
 }
 
+const MIGRATIONS = ['0001_init.sql', '0002_tags.sql'];
+
 function makeEnv() {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  for (const f of MIGRATIONS) db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
   const assets = {
     fetch: async (req) => {
       const p = new URL(req.url).pathname;
       return new Response(`asset:${p}`, { headers: { 'content-type': p.endsWith('.html') || !/\.[a-z0-9]+$/.test(p) ? 'text/html' : 'text/plain' } });
     },
   };
-  return { DB: d1(db), ASSETS: assets, DEV_USER_EMAIL: 'obi@octogvng.test' };
+  return { DB: d1(db), ASSETS: assets, DEV_USER_EMAIL: 'obi@octogvng.test', ADMIN_EMAILS: 'Obi@octogvng.test, 65@octogvng.test' };
 }
 
 const LINK = 'https://www.dropbox.com/scl/fi/abc123/Hellcat.wav?rlkey=k1&dl=0';
@@ -175,4 +177,90 @@ test('edit and archive a beat; archived beats disappear and their links die', as
   assert.equal(res.status, 404);
   res = await call(env, '/api/beats', { method: 'POST', body: { link: LINK } });
   assert.equal(res.status, 201, 'an archived link can be added again');
+});
+
+test('tags: admins curate, members only apply existing ones', async () => {
+  const admin = makeEnv();
+  const member = { ...admin, DEV_USER_EMAIL: 'engineer@octogvng.test' };
+
+  let res = await call(member, '/api/me');
+  assert.equal((await res.json()).role, 'member');
+  res = await call(admin, '/api/me');
+  assert.equal((await res.json()).role, 'admin');
+
+  res = await call(member, '/api/tags', { method: 'POST', body: { name: 'dark' } });
+  assert.equal(res.status, 403, 'members cannot create tags');
+  res = await call(admin, '/api/tags', { method: 'POST', body: { name: '  Dark ' } });
+  assert.equal(res.status, 201);
+  const dark = (await res.json()).tag;
+  assert.equal(dark.name, 'dark');
+  res = await call(admin, '/api/tags', { method: 'POST', body: { name: 'DARK' } });
+  assert.equal(res.status, 409, 'tag names are unique, case-insensitive');
+
+  res = await call(member, '/api/beats', { method: 'POST', body: { link: LINK, tags: 'dark, brand new' } });
+  assert.equal(res.status, 403);
+  assert.match((await res.json()).error, /brand new/);
+  res = await call(member, '/api/beats', { method: 'POST', body: { link: LINK, tags: 'dark' } });
+  assert.equal(res.status, 201, 'members can apply existing tags');
+  const b1 = (await res.json()).beat;
+  assert.deepEqual(b1.tags, ['dark']);
+
+  res = await call(admin, '/api/beats', { method: 'POST', body: { link: LINK.replace('abc123', 'def456'), tags: ['vault', 'Dark'] } });
+  assert.equal(res.status, 201, 'admins create tags while tagging');
+  const b2 = (await res.json()).beat;
+  assert.deepEqual(b2.tags, ['dark', 'vault']);
+
+  res = await call(member, `/api/beats/${b1.id}/tags`, { method: 'PUT', body: { tags: ['dark', 'vault'] } });
+  assert.deepEqual((await res.json()).beat.tags, ['dark', 'vault']);
+  res = await call(member, `/api/beats/${b1.id}`, { method: 'PATCH', body: { tags: [] } });
+  assert.deepEqual((await res.json()).beat.tags, []);
+
+  // Bulk: one tag on many beats.
+  res = await call(admin, '/api/tags', { method: 'POST', body: { name: 'for raq' } });
+  const forRaq = (await res.json()).tag;
+  res = await call(member, `/api/tags/${forRaq.id}/beats`, { method: 'POST', body: { beatIds: [b1.id, b2.id], action: 'add' } });
+  assert.equal(res.status, 403, 'bulk tagging is admin-only');
+  res = await call(admin, `/api/tags/${forRaq.id}/beats`, { method: 'POST', body: { beatIds: [b1.id, b2.id, b2.id], action: 'add' } });
+  assert.equal((await res.json()).changed, 2);
+  res = await call(admin, '/api/beats');
+  for (const b of (await res.json()).beats) assert.ok(b.tags.includes('for raq'), b.title);
+
+  res = await call(admin, '/api/tags');
+  const counts = Object.fromEntries((await res.json()).tags.map((t) => [t.name, t.count]));
+  assert.deepEqual(counts, { dark: 1, 'for raq': 2, vault: 1 });
+
+  res = await call(member, `/api/tags/${forRaq.id}`, { method: 'PATCH', body: { name: 'raq tape' } });
+  assert.equal(res.status, 403);
+  res = await call(admin, `/api/tags/${forRaq.id}`, { method: 'PATCH', body: { name: 'vault' } });
+  assert.equal(res.status, 409);
+  res = await call(admin, `/api/tags/${forRaq.id}`, { method: 'PATCH', body: { name: 'Raq Tape' } });
+  assert.equal(res.status, 200);
+  res = await call(admin, `/api/beats/${b2.id}`);
+  assert.deepEqual((await res.json()).beat.tags, ['dark', 'raq tape', 'vault'], 'rename shows on every beat');
+
+  res = await call(admin, `/api/tags/${forRaq.id}/beats`, { method: 'POST', body: { beatIds: [b2.id], action: 'remove' } });
+  assert.equal((await res.json()).changed, 1);
+
+  res = await call(member, `/api/tags/${dark.id}`, { method: 'DELETE' });
+  assert.equal(res.status, 403);
+  res = await call(admin, `/api/tags/${dark.id}`, { method: 'DELETE' });
+  assert.equal(res.status, 200);
+  res = await call(admin, `/api/beats/${b2.id}`);
+  assert.deepEqual((await res.json()).beat.tags, ['vault'], 'deleted tag disappears from beats');
+});
+
+test('migration 0002 moves free-text tags into the tag tables', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const ins = db.prepare(
+    "INSERT INTO beats (id, title, tags, source_kind, source_url, added_by, created_at, updated_at) VALUES (?, ?, ?, 'dropbox', ?, 'x', 't', 't')",
+  );
+  ins.run('b1', 'One', '["dark","Drill"]', 'u1');
+  ins.run('b2', 'Two', '["dark"," "]', 'u2');
+  ins.run('b3', 'Three', '[]', 'u3');
+  db.exec(readFileSync(new URL('../migrations/0002_tags.sql', import.meta.url), 'utf8'));
+  const rows = db.prepare('SELECT bt.beat_id, t.name FROM beat_tags bt JOIN tags t ON t.id = bt.tag_id ORDER BY 1, 2').all();
+  assert.deepEqual(rows.map((r) => `${r.beat_id}:${r.name}`), ['b1:dark', 'b1:drill', 'b2:dark']);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tags').get().n, 2);
+  assert.throws(() => db.prepare('SELECT tags FROM beats').all(), /no such column/);
 });

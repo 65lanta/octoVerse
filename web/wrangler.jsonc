@@ -20,7 +20,9 @@
   "vars": {
     // Filled in after Cloudflare Access is set up (see README).
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "",
+    // Comma-separated emails that can create, rename and delete tags and tag beats in bulk.
+    "ADMIN_EMAILS": ""
   },
   "observability": { "enabled": true }
 }

@@ -60,6 +60,20 @@ async function body(request) {
   }
 }
 
+function isAdmin(env, member) {
+  return String(env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(member);
+}
+
+function requireAdmin(env, member) {
+  if (!isAdmin(env, member)) throw new HttpError(403, 'Only admins can do this.');
+}
+
+const TAG_LIST = `(SELECT json_group_array(t.name) FROM beat_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.beat_id = b.id) AS tag_list`;
+
 function beatRow(r) {
   return {
     id: r.id,
@@ -67,7 +81,7 @@ function beatRow(r) {
     producer: r.producer,
     bpm: r.bpm,
     key: r.musical_key,
-    tags: JSON.parse(r.tags || '[]'),
+    tags: JSON.parse(r.tag_list || '[]').sort(),
     notes: r.notes,
     sourceKind: r.source_kind,
     filename: r.filename,
@@ -80,9 +94,43 @@ function beatRow(r) {
 }
 
 async function getBeat(env, id, { includeArchived = false } = {}) {
-  const row = await env.DB.prepare('SELECT * FROM beats WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare(`SELECT b.*, ${TAG_LIST} FROM beats b WHERE b.id = ?`).bind(id).first();
   if (!row || (!includeArchived && row.archived_at)) throw new HttpError(404, 'Beat not found.');
   return row;
+}
+
+// Turn tag names into tag ids. Admins create missing tags on the fly;
+// members may only use tags that already exist.
+async function resolveTags(env, names, member) {
+  const wanted = tagsFrom(names);
+  if (!wanted.length) return [];
+  const { results } = await env.DB.prepare('SELECT id, name FROM tags WHERE lower(name) IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(wanted))
+    .all();
+  const byName = new Map(results.map((r) => [r.name.toLowerCase(), r.id]));
+  const missing = wanted.filter((n) => !byName.has(n));
+  if (missing.length) {
+    if (!isAdmin(env, member)) {
+      throw new HttpError(403, `Only admins can create new tags: ${missing.join(', ')}`);
+    }
+    const t = now();
+    for (const name of missing) {
+      const id = crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO tags (id, name, created_by, created_at) VALUES (?, ?, ?, ?)').bind(id, name, member, t).run();
+      byName.set(name, id);
+    }
+  }
+  return wanted.map((n) => byName.get(n));
+}
+
+function setTagStatements(env, beatId, tagIds, member) {
+  const t = now();
+  return [
+    env.DB.prepare('DELETE FROM beat_tags WHERE beat_id = ?').bind(beatId),
+    ...tagIds.map((tagId) =>
+      env.DB.prepare('INSERT OR IGNORE INTO beat_tags (beat_id, tag_id, added_by, added_at) VALUES (?, ?, ?, ?)').bind(beatId, tagId, member, t),
+    ),
+  ];
 }
 
 // ---------- member API ----------
@@ -95,12 +143,12 @@ async function apiMe(env, member) {
     .bind(member, t, t)
     .run();
   const row = await env.DB.prepare('SELECT email, name FROM members WHERE email = ?').bind(member).first();
-  return json({ email: row.email, name: row.name || row.email.split('@')[0] });
+  return json({ email: row.email, name: row.name || row.email.split('@')[0], role: isAdmin(env, member) ? 'admin' : 'member' });
 }
 
 async function listBeats(env) {
   const { results } = await env.DB.prepare(
-    `SELECT b.*,
+    `SELECT b.*, ${TAG_LIST},
        (SELECT COUNT(*) FROM sends s WHERE s.beat_id = b.id AND s.revoked_at IS NULL) AS sends,
        (SELECT MAX(e.at) FROM events e WHERE e.beat_id = b.id AND e.send_id IS NOT NULL AND e.kind <> 'progress') AS last_activity
      FROM beats b WHERE b.archived_at IS NULL ORDER BY b.created_at DESC LIMIT 2000`,
@@ -114,7 +162,6 @@ function beatFields(input) {
     producer: text(input.producer, 120),
     bpm: number(input.bpm, 20, 400),
     key: text(input.key, 20),
-    tags: tagsFrom(input.tags),
     notes: text(input.notes, 2000),
   };
 }
@@ -122,23 +169,25 @@ function beatFields(input) {
 async function createBeat(request, env, member) {
   const input = await body(request);
   const source = normalizeSource(input.link);
-  const probe = await probeSource(source);
   const f = beatFields(input);
-  const filename = probe.filename || source.filename;
-  const title = f.title || (filename ? filename.replace(/\.[^.]+$/, '') : null);
-  if (!title) throw new HttpError(400, 'Give the beat a title.');
   const existing = await env.DB.prepare('SELECT id FROM beats WHERE source_url = ? AND archived_at IS NULL')
     .bind(source.url)
     .first();
   if (existing) throw new HttpError(409, 'This link is already in the library.');
+  const probe = await probeSource(source);
+  const filename = probe.filename || source.filename;
+  const title = f.title || (filename ? filename.replace(/\.[^.]+$/, '') : null);
+  if (!title) throw new HttpError(400, 'Give the beat a title.');
+  const tagIds = await resolveTags(env, input.tags, member);
   const id = crypto.randomUUID();
   const t = now();
-  await env.DB.prepare(
-    `INSERT INTO beats (id, title, producer, bpm, musical_key, tags, notes, source_kind, source_url, filename, added_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(id, title, f.producer, f.bpm, f.key, JSON.stringify(f.tags), f.notes, source.kind, source.url, filename, member, t, t)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO beats (id, title, producer, bpm, musical_key, notes, source_kind, source_url, filename, added_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, title, f.producer, f.bpm, f.key, f.notes, source.kind, source.url, filename, member, t, t),
+    ...setTagStatements(env, id, tagIds, member).slice(1),
+  ]);
   return json({ beat: beatRow(await getBeat(env, id)) }, 201);
 }
 
@@ -149,17 +198,96 @@ async function checkLink(request) {
   return json({ kind: source.kind, ...probe });
 }
 
-async function updateBeat(request, env, id) {
+async function updateBeat(request, env, member, id) {
   const row = await getBeat(env, id);
   const input = await body(request);
   const f = beatFields({ ...beatRow(row), ...input });
   if (!f.title) throw new HttpError(400, 'Title is required.');
-  await env.DB.prepare(
-    'UPDATE beats SET title = ?, producer = ?, bpm = ?, musical_key = ?, tags = ?, notes = ?, updated_at = ? WHERE id = ?',
-  )
-    .bind(f.title, f.producer, f.bpm, f.key, JSON.stringify(f.tags), f.notes, now(), id)
-    .run();
+  const tagIds = input.tags === undefined ? null : await resolveTags(env, input.tags, member);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE beats SET title = ?, producer = ?, bpm = ?, musical_key = ?, notes = ?, updated_at = ? WHERE id = ?').bind(
+      f.title, f.producer, f.bpm, f.key, f.notes, now(), id,
+    ),
+    ...(tagIds ? setTagStatements(env, id, tagIds, member) : []),
+  ]);
   return json({ beat: beatRow(await getBeat(env, id)) });
+}
+
+async function setBeatTags(request, env, member, id) {
+  await getBeat(env, id);
+  const input = await body(request);
+  const tagIds = await resolveTags(env, input.tags, member);
+  await env.DB.batch(setTagStatements(env, id, tagIds, member));
+  return json({ beat: beatRow(await getBeat(env, id)) });
+}
+
+// ---------- tags (admins manage, everyone reads) ----------
+
+async function listTags(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT t.id, t.name, t.created_by,
+       (SELECT COUNT(*) FROM beat_tags bt JOIN beats b ON b.id = bt.beat_id WHERE bt.tag_id = t.id AND b.archived_at IS NULL) AS count
+     FROM tags t ORDER BY t.name COLLATE NOCASE`,
+  ).all();
+  return json({ tags: results.map((r) => ({ id: r.id, name: r.name, count: r.count, createdBy: r.created_by })) });
+}
+
+function tagName(v) {
+  const [name] = tagsFrom([v]);
+  if (!name) throw new HttpError(400, 'Tag name is required.');
+  return name;
+}
+
+async function createTag(request, env, member) {
+  requireAdmin(env, member);
+  const name = tagName((await body(request)).name);
+  const clash = await env.DB.prepare('SELECT id FROM tags WHERE name = ?').bind(name).first();
+  if (clash) throw new HttpError(409, `Tag "${name}" already exists.`);
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO tags (id, name, created_by, created_at) VALUES (?, ?, ?, ?)').bind(id, name, member, now()).run();
+  return json({ tag: { id, name, count: 0, createdBy: member } }, 201);
+}
+
+async function renameTag(request, env, member, id) {
+  requireAdmin(env, member);
+  const name = tagName((await body(request)).name);
+  const tag = await env.DB.prepare('SELECT id FROM tags WHERE id = ?').bind(id).first();
+  if (!tag) throw new HttpError(404, 'Tag not found.');
+  const clash = await env.DB.prepare('SELECT id FROM tags WHERE name = ? AND id <> ?').bind(name, id).first();
+  if (clash) throw new HttpError(409, `Tag "${name}" already exists.`);
+  await env.DB.prepare('UPDATE tags SET name = ? WHERE id = ?').bind(name, id).run();
+  return json({ tag: { id, name } });
+}
+
+async function deleteTag(env, member, id) {
+  requireAdmin(env, member);
+  const res = await env.DB.batch([
+    env.DB.prepare('DELETE FROM beat_tags WHERE tag_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM tags WHERE id = ?').bind(id),
+  ]);
+  if (!res[1].meta.changes) throw new HttpError(404, 'Tag not found.');
+  return json({ deleted: true });
+}
+
+// Bulk: put one tag on (or take it off) many beats at once.
+async function tagBeats(request, env, member, id) {
+  requireAdmin(env, member);
+  const input = await body(request);
+  const tag = await env.DB.prepare('SELECT id FROM tags WHERE id = ?').bind(id).first();
+  if (!tag) throw new HttpError(404, 'Tag not found.');
+  const ids = Array.isArray(input.beatIds) ? [...new Set(input.beatIds.filter((x) => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))] : [];
+  if (!ids.length || ids.length > 500) throw new HttpError(400, 'Pick between 1 and 500 beats.');
+  if (input.action !== 'add' && input.action !== 'remove') throw new HttpError(400, 'Action must be add or remove.');
+  const t = now();
+  const stmts = ids.map((beatId) =>
+    input.action === 'add'
+      ? env.DB.prepare(
+          'INSERT OR IGNORE INTO beat_tags (beat_id, tag_id, added_by, added_at) SELECT id, ?, ?, ? FROM beats WHERE id = ? AND archived_at IS NULL',
+        ).bind(id, member, t, beatId)
+      : env.DB.prepare('DELETE FROM beat_tags WHERE beat_id = ? AND tag_id = ?').bind(beatId, id),
+  );
+  const res = await env.DB.batch(stmts);
+  return json({ changed: res.reduce((n, r) => n + (r.meta.changes || 0), 0) });
 }
 
 async function archiveBeat(env, id) {
@@ -391,11 +519,22 @@ async function route(request, env) {
   if (path === '/api/beats' && method === 'POST') return createBeat(request, env, member);
   if (path === '/api/links/check' && method === 'POST') return checkLink(request);
   if (path === '/api/activity' && method === 'GET') return activity(env);
-  m = path.match(/^\/api\/beats\/([0-9a-f-]{36})(\/stream|\/sends|\/events)?$/);
+  if (path === '/api/tags' && method === 'GET') return listTags(env);
+  if (path === '/api/tags' && method === 'POST') return createTag(request, env, member);
+  m = path.match(/^\/api\/tags\/([0-9a-f-]{32,36})(\/beats)?$/);
+  if (m) {
+    const [, id, sub] = m;
+    if (!sub && method === 'PATCH') return renameTag(request, env, member, id);
+    if (!sub && method === 'DELETE') return deleteTag(env, member, id);
+    if (sub === '/beats' && method === 'POST') return tagBeats(request, env, member, id);
+    throw new HttpError(405, 'Method not allowed.');
+  }
+  m = path.match(/^\/api\/beats\/([0-9a-f-]{36})(\/stream|\/sends|\/events|\/tags)?$/);
   if (m) {
     const [, id, sub] = m;
     if (!sub && method === 'GET') return beatDetail(env, id, origin);
-    if (!sub && method === 'PATCH') return updateBeat(request, env, id);
+    if (!sub && method === 'PATCH') return updateBeat(request, env, member, id);
+    if (sub === '/tags' && method === 'PUT') return setBeatTags(request, env, member, id);
     if (!sub && method === 'DELETE') return archiveBeat(env, id);
     if (sub === '/stream' && method === 'GET') return memberStream(request, env, id);
     if (sub === '/sends' && method === 'POST') return createSend(request, env, member, id, origin);

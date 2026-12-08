@@ -20,6 +20,7 @@
       <span class="sr">Search beats</span>
       <input id="search" type="search" placeholder="Search title, producer, tag, key" autocomplete="off">
     </label>
+    <button id="manage-tags" class="btn" type="button" hidden>TAGS</button>
     <button id="add-beat" class="btn btn-primary" type="button">+ ADD BEAT</button>
     <span id="me" class="me"></span>
   </header>
@@ -36,6 +37,18 @@
     </section>
     <aside id="side" class="side" aria-live="polite"></aside>
   </main>
+
+  <div id="bulk" class="bulk" hidden>
+    <span id="bulk-count" class="bulk-count"></span>
+    <label class="sr" for="bulk-tag">Tag</label>
+    <input id="bulk-tag" list="tag-options" placeholder="Tag name" autocomplete="off">
+    <button id="bulk-add" class="btn btn-small btn-primary" type="button">ADD TAG</button>
+    <button id="bulk-remove" class="btn btn-small" type="button">REMOVE TAG</button>
+    <button id="bulk-all" class="btn btn-small" type="button">SELECT SHOWN</button>
+    <button id="bulk-clear" class="btn btn-small" type="button">CLEAR</button>
+  </div>
+
+  <datalist id="tag-options"></datalist>
 
   <footer class="player" id="player">
     <button id="pl-toggle" class="tp" type="button" aria-label="Play" disabled>
@@ -67,7 +80,8 @@
         <label class="field"><span>BPM</span><input name="bpm" inputmode="decimal" maxlength="6"></label>
         <label class="field"><span>Key</span><input name="key" maxlength="20" placeholder="F# min"></label>
       </div>
-      <label class="field"><span>Tags</span><input name="tags" placeholder="dark, melodic, drill"></label>
+      <label class="field"><span>Tags</span><input name="tags" list="tag-options" placeholder="dark, melodic, drill" autocomplete="off"></label>
+      <p class="hint small" id="tags-hint"></p>
       <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
       <p id="add-error" class="error" role="alert"></p>
       <div class="actions">
@@ -75,6 +89,20 @@
         <button type="submit" class="btn btn-primary" id="add-save">SAVE</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="tags-dialog" class="dialog">
+    <form id="new-tag-form" class="new-tag" novalidate>
+      <h2>TAGS</h2>
+      <p class="hint">Only admins create, rename and delete tags. Everyone can put existing tags on beats.</p>
+      <div class="new-tag-row">
+        <input name="name" maxlength="40" placeholder="New tag" autocomplete="off" required>
+        <button class="btn btn-primary" type="submit">CREATE</button>
+      </div>
+      <p class="error" id="tags-error" role="alert"></p>
+    </form>
+    <ul id="tag-admin-list" class="tag-admin-list"></ul>
+    <div class="actions"><button type="button" class="btn" data-close>DONE</button></div>
   </dialog>
 </body>
 </html>

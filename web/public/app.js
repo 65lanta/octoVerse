@@ -78,7 +78,12 @@ const state = {
   selected: null,
   playing: null,
   loggedPlay: new Set(),
+  me: null,
+  tagList: [],
+  picked: new Set(),
 };
+
+const isAdmin = () => state.me && state.me.role === 'admin';
 
 // ---------- library ----------
 
@@ -93,11 +98,10 @@ function matches(b) {
 }
 
 function renderTags() {
-  const counts = new Map();
-  for (const b of state.beats) for (const t of b.tags || []) counts.set(t, (counts.get(t) || 0) + 1);
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 24);
+  $('#tag-options').replaceChildren(...state.tagList.map((t) => h('option', { value: t.name })));
+  const used = state.tagList.filter((t) => t.count > 0 || state.tags.has(t.name));
   $('#tags').replaceChildren(
-    ...top.map(([t]) =>
+    ...used.map(({ name: t }) =>
       h('button', {
         class: 'tag',
         type: 'button',
@@ -123,6 +127,17 @@ function renderBeats() {
         'aria-current': state.selected === b.id ? 'true' : 'false',
         onclick: () => selectBeat(b.id),
       },
+        h('input', {
+          type: 'checkbox',
+          class: 'pick',
+          'aria-label': `Select ${b.title}`,
+          checked: state.picked.has(b.id),
+          onclick: (e) => e.stopPropagation(),
+          onchange: (e) => {
+            e.target.checked ? state.picked.add(b.id) : state.picked.delete(b.id);
+            renderBulk();
+          },
+        }),
         h('button', {
           class: 'play',
           type: 'button',
@@ -141,12 +156,150 @@ function renderBeats() {
 }
 
 async function loadBeats() {
-  const { beats } = await api('/api/beats');
+  const [{ beats }, { tags }] = await Promise.all([api('/api/beats'), api('/api/tags')]);
   state.beats = beats;
+  state.tagList = tags;
   for (const t of [...state.tags]) if (!beats.some((b) => (b.tags || []).includes(t))) state.tags.delete(t);
+  for (const id of [...state.picked]) if (!beats.some((b) => b.id === id)) state.picked.delete(id);
   renderTags();
   renderBeats();
+  renderBulk();
 }
+
+// ---------- tags on one beat ----------
+
+function tagEditor(beat) {
+  const save = async (tags) => {
+    try {
+      await api(`/api/beats/${beat.id}/tags`, { method: 'PUT', body: { tags } });
+      await loadBeats();
+      selectBeat(beat.id);
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  const input = h('input', {
+    list: 'tag-options',
+    placeholder: isAdmin() ? '+ tag (new ok)' : '+ tag',
+    'aria-label': 'Add tag',
+    maxlength: '40',
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const v = e.target.value.trim().toLowerCase();
+      if (v && !(beat.tags || []).includes(v)) save([...(beat.tags || []), v]);
+    },
+    onchange: (e) => {
+      const v = e.target.value.trim().toLowerCase();
+      if (v && state.tagList.some((t) => t.name === v) && !(beat.tags || []).includes(v)) save([...(beat.tags || []), v]);
+    },
+  });
+  return h('div', { class: 'tag-edit' },
+    (beat.tags || []).map((t) =>
+      h('span', { class: 'chip' }, t,
+        h('button', { class: 'x', type: 'button', 'aria-label': `Remove tag ${t}`, onclick: () => save(beat.tags.filter((x) => x !== t)) }, '×'))),
+    input,
+  );
+}
+
+// ---------- bulk tagging (admins) ----------
+
+function renderBulk() {
+  const bar = $('#bulk');
+  const n = state.picked.size;
+  bar.hidden = !isAdmin() || n === 0;
+  $('#bulk-count').textContent = `${n} selected`;
+}
+
+async function bulk(action) {
+  const name = $('#bulk-tag').value.trim().toLowerCase();
+  if (!name) return toast('Type or pick a tag');
+  try {
+    let tag = state.tagList.find((t) => t.name === name);
+    if (!tag) {
+      if (action === 'remove') return toast(`No tag called "${name}"`);
+      ({ tag } = await api('/api/tags', { method: 'POST', body: { name } }));
+    }
+    const { changed } = await api(`/api/tags/${tag.id}/beats`, { method: 'POST', body: { beatIds: [...state.picked], action } });
+    toast(`${action === 'add' ? 'Tagged' : 'Untagged'} ${changed} beat${changed === 1 ? '' : 's'} "${tag.name}"`);
+    await loadBeats();
+    if (state.selected) selectBeat(state.selected);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+$('#bulk-add').addEventListener('click', () => bulk('add'));
+$('#bulk-remove').addEventListener('click', () => bulk('remove'));
+$('#bulk-clear').addEventListener('click', () => { state.picked.clear(); renderBeats(); renderBulk(); });
+$('#bulk-all').addEventListener('click', () => {
+  for (const b of state.beats.filter(matches)) state.picked.add(b.id);
+  renderBeats();
+  renderBulk();
+});
+
+// ---------- tag manager (admins) ----------
+
+const tagsDialog = $('#tags-dialog');
+
+function renderTagAdmin() {
+  $('#tag-admin-list').replaceChildren(
+    ...state.tagList.map((t) => {
+      const input = h('input', { value: t.name, maxlength: '40', 'aria-label': `Rename ${t.name}` });
+      const rename = async () => {
+        const name = input.value.trim().toLowerCase();
+        if (!name || name === t.name) { input.value = t.name; return; }
+        try {
+          await api(`/api/tags/${t.id}`, { method: 'PATCH', body: { name } });
+          await loadBeats();
+          renderTagAdmin();
+        } catch (err) {
+          $('#tags-error').textContent = err.message;
+          input.value = t.name;
+        }
+      };
+      input.addEventListener('change', rename);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+      return h('li', {},
+        input,
+        h('span', { class: 'n' }, `${t.count} beat${t.count === 1 ? '' : 's'}`),
+        h('button', {
+          class: 'btn btn-small btn-danger',
+          type: 'button',
+          onclick: async () => {
+            if (!confirm(`Delete tag "${t.name}"? It is removed from ${t.count} beat${t.count === 1 ? '' : 's'}.`)) return;
+            try {
+              await api(`/api/tags/${t.id}`, { method: 'DELETE' });
+              await loadBeats();
+              renderTagAdmin();
+            } catch (err) {
+              $('#tags-error').textContent = err.message;
+            }
+          },
+        }, 'DELETE'));
+    }),
+  );
+}
+
+$('#manage-tags').addEventListener('click', () => {
+  $('#tags-error').textContent = '';
+  renderTagAdmin();
+  tagsDialog.showModal();
+});
+tagsDialog.querySelector('[data-close]').addEventListener('click', () => tagsDialog.close());
+$('#new-tag-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  $('#tags-error').textContent = '';
+  try {
+    await api('/api/tags', { method: 'POST', body: { name: form.name.value } });
+    form.reset();
+    await loadBeats();
+    renderTagAdmin();
+  } catch (err) {
+    $('#tags-error').textContent = err.message;
+  }
+});
 
 // ---------- side panel ----------
 
@@ -297,7 +450,7 @@ async function selectBeat(id, freshLink) {
       beat.key ? h('span', {}, beat.key) : null,
       h('span', {}, `${beat.sourceKind}${beat.filename ? ` · ${beat.filename}` : ''}`),
       h('span', {}, `added by ${beat.addedBy.split('@')[0]} ${ago(beat.createdAt)}`)),
-    (beat.tags || []).length ? h('div', { class: 'chips' }, beat.tags.map((t) => h('span', { class: 'chip' }, t))) : null,
+    tagEditor(beat),
     beat.notes ? h('p', { class: 'notes' }, beat.notes) : null,
   );
   const actions = h('div', { class: 'row-actions' },
@@ -469,7 +622,13 @@ $('#search').addEventListener('input', (e) => { state.query = e.target.value; re
 (async function boot() {
   try {
     const me = await api('/api/me');
-    $('#me').textContent = me.email;
+    state.me = me;
+    $('#me').textContent = me.role === 'admin' ? `${me.email} · admin` : me.email;
+    document.body.classList.toggle('is-admin', me.role === 'admin');
+    $('#manage-tags').hidden = me.role !== 'admin';
+    $('#tags-hint').textContent = me.role === 'admin'
+      ? 'New tag names are created automatically.'
+      : 'Use existing tags. Ask an admin to create new ones.';
   } catch {
     /* api() reloads on 401 */
   }

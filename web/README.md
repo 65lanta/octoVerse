@@ -17,6 +17,9 @@ notes), and records who opened, played and downloaded each link it sends.
 - **Tracking:** the public player streams the audio *through* the Worker, so
   the recipient never sees the cloud link, and every open, play, listen
   position, completion and download is recorded against that link.
+- **Tags:** admins (emails in `ADMIN_EMAILS`) create, rename and delete tags
+  from the **TAGS** panel, and can tick several beats to add or remove a tag on
+  all of them at once. Everyone else can only put existing tags on beats.
 - **Revoke:** a revoked link, or a removed beat, stops working immediately.
   Removing a beat never touches the file in the cloud.
 
@@ -48,7 +51,7 @@ Security notes:
 cd web
 npm install
 npm run db:migrate:local
-printf 'DEV_USER_EMAIL=you@example.com\n' > .dev.vars
+printf 'DEV_USER_EMAIL=you@example.com\nADMIN_EMAILS=you@example.com\n' > .dev.vars
 npm run dev
 ```
 
@@ -71,6 +74,7 @@ npm test
    the hostname with an **Allow** policy listing the GVNG emails (login method:
    one-time PIN), and a **Bypass** policy (or separate app) for the paths
    `/b/*`, `/p/*` and `/api/public/*`.
-5. Copy the team domain (`https://<team>.cloudflareaccess.com`) and the app's
+5. Set `ADMIN_EMAILS` in `wrangler.jsonc` to the admins' emails.
+6. Copy the team domain (`https://<team>.cloudflareaccess.com`) and the app's
    **Application Audience (AUD) tag** into `ACCESS_TEAM_DOMAIN` and
    `ACCESS_AUD` in `wrangler.jsonc`, then `npm run deploy` again.
