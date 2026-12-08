@@ -196,7 +196,7 @@ function itemsOfView() {
 // ---------- view switching ----------
 
 function setView(view) {
-  if (!VIEWS[view] && view !== 'gvng') view = 'beats';
+  if (!VIEWS[view] && view !== 'gvng' && view !== 'studio') view = 'beats';
   const changed = state.view !== view;
   state.view = view;
   document.body.className = `view-${view}${isAdmin() ? ' is-admin' : ''}`;
@@ -204,6 +204,11 @@ function setView(view) {
   if (view === 'gvng') {
     $('#bulk').hidden = true;
     gvngShow();
+    return;
+  }
+  if (view === 'studio') {
+    $('#bulk').hidden = true;
+    studioShow();
     return;
   }
   const v = VIEWS[view];

@@ -37,7 +37,9 @@ function readToken(request) {
   return m ? m[1] : null;
 }
 
-export async function verifyAccessJwt(token, { team, aud }, fetchImpl = fetch, nowSec = Math.floor(Date.now() / 1000)) {
+// Verified Access JWT payload, or null. Members carry an email; the studio
+// Mac's service token carries common_name (its client id) and no email.
+export async function accessPayload(token, { team, aud }, fetchImpl = fetch, nowSec = Math.floor(Date.now() / 1000)) {
   const parts = String(token || '').split('.');
   if (parts.length !== 3) return null;
   let header, payload;
@@ -63,8 +65,41 @@ export async function verifyAccessJwt(token, { team, aud }, fetchImpl = fetch, n
   if (payload.iss !== team) return null;
   if (typeof payload.exp !== 'number' || payload.exp < nowSec) return null;
   if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 60) return null;
-  if (!payload.email) return null;
+  return payload;
+}
+
+export async function verifyAccessJwt(token, cfg, fetchImpl = fetch, nowSec = Math.floor(Date.now() / 1000)) {
+  const payload = await accessPayload(token, cfg, fetchImpl, nowSec);
+  if (!payload || !payload.email) return null;
   return String(payload.email).toLowerCase();
+}
+
+const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+
+// The studio bridge: an Access service token whose client id is listed in
+// BRIDGE_CLIENT_IDS. Member logins are never accepted here, and the service
+// token is never accepted on member routes (it has no email).
+// Returns the bridge id (the client id), or null.
+export async function currentBridge(request, env, fetchImpl = fetch) {
+  const allowed = list(env.BRIDGE_CLIENT_IDS);
+  const team = (env.ACCESS_TEAM_DOMAIN || '').replace(/\/+$/, '');
+  const aud = env.ACCESS_AUD || '';
+  if (team && aud) {
+    const token = request.headers.get('cf-access-jwt-assertion');
+    if (!token || !allowed.length) return null;
+    try {
+      const payload = await accessPayload(token, { team, aud }, fetchImpl);
+      if (!payload || payload.email || !payload.common_name) return null;
+      return allowed.includes(payload.common_name) ? payload.common_name : null;
+    } catch {
+      return null;
+    }
+  }
+  // Local development only: localhost with DEV_BRIDGE_KEY sent as x-bridge-dev.
+  const host = new URL(request.url).hostname;
+  const key = request.headers.get('x-bridge-dev');
+  if (env.DEV_BRIDGE_KEY && key && key === env.DEV_BRIDGE_KEY && (host === 'localhost' || host === '127.0.0.1')) return 'dev-bridge';
+  return null;
 }
 
 // Returns the member's email, or null when the request is not authenticated.

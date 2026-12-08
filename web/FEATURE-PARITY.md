@@ -5,6 +5,10 @@ Audio stays in each member's pCloud/Dropbox: the web keeps links and metadata.
 
 Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
 
+Phase 4 web side is ready: `/api/bridge/*` (see `BRIDGE.md`), the STUDIO
+page, Octo's studio questions and delivery notices. The 🖥 rows go live
+when 65's local app sends to it.
+
 ## MUSIC (records / songs)
 
 | Local feature | Web |
@@ -87,8 +91,8 @@ Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
 | Safe session folder/.ptx organization (lsof checks) | 🖥 4 |
 | Key confirmation (producer / Octo / Mixed In Key / engineer) | 🖥 4 |
 | Pro Tools bridge status, tempo write (disabled) | 🖥 4 |
-| Session history with beats auditioned / used | 🔨 4 web view of bridge data |
-| Notification outbox on delivery | 🔨 4 (no mail sent without Antonio's OK on the text) |
+| Session history with beats auditioned / used | ✅ STUDIO page (fed by the bridge) |
+| Notification outbox on delivery | ✅ STUDIO → DELIVERY NOTICES: drafts only; admin edits, MAKE LINK + COPY, sends by hand |
 
 ## Settings / storage (local by nature)
 

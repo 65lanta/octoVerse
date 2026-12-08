@@ -1,6 +1,6 @@
 # octoVerse web
 
-The GVNG's shared octoVerse in the browser, at three sections:
+The GVNG's shared octoVerse in the browser:
 
 - **BEATS:** the shared beat library. A beat's own link is its Original;
   alternate bounces (Alt 1, Alt 2…) are added as extra links, each with its
@@ -8,6 +8,9 @@ The GVNG's shared octoVerse in the browser, at three sections:
 - **MUSIC:** songs and their versions (demo, rough, mixes, master…), each
   version linked to the beat it was made on, with likes and comments
   (optionally pinned to a version and a time in the track).
+- **STUDIO:** what the studio Mac reports through the bridge (`BRIDGE.md`):
+  sessions, beats auditioned / used, deliveries (which land in MUSIC as
+  versions), Octo's studio questions, and delivery notices to send by hand.
 - **PEOPLE:** the shared directory (OctoGVNG, A&Rs, artists, ProducerVerse,
   labels, engineers, sync, music supervisors), used as the recipient picker
   when sending.

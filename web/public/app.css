@@ -437,3 +437,33 @@ a.btn { text-decoration: none; display: inline-block; }
 .backup-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 .backup-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .backup-list small { color: var(--muted); font-size: 12px; }
+
+/* ---------- STUDIO (phase 4: bridge from the studio Mac) ---------- */
+.studio { display: none; }
+.view-studio .studio { display: block; padding: 16px 20px 40px; min-height: calc(100vh - 63px - var(--player-h)); }
+.view-studio .layout, .view-studio .tags, .view-studio .search, .view-studio #add-item, .view-studio #manage-tags,
+.view-studio #import-people, .view-studio #people-backups { display: none !important; }
+.st-head { display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.st-head h2 { margin: 0; }
+.st-bridge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--muted); font-size: 13px; }
+.st-bridge b { color: var(--text); }
+.st-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-answer { flex-basis: 100%; font: 12px/1.5 var(--mono); color: var(--text); }
+.st-answer ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.st-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; }
+.st-body:has(.st-outbox[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.st-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.st-session { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.st-session.st-open { border-color: var(--opened); }
+.st-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.st-top .send-when { margin-left: auto; }
+.st-session a, .st-deliveries a { color: var(--text); }
+.st-ready { font-size: 12px; margin-top: 6px; }
+.st-ready.ok { color: var(--heard); }
+.st-ready.bad { color: var(--danger); }
+.st-deliveries { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.st-deliveries small { color: var(--faint); }
+.st-draft { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); }
+@media (max-width: 1100px) {
+  .st-body { grid-template-columns: 1fr; }
+}

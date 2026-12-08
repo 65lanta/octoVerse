@@ -1,4 +1,4 @@
-import { currentMember } from './auth.js';
+import { currentBridge, currentMember } from './auth.js';
 import { SourceError } from './sources.js';
 import { HttpError, isAdmin, json, now, setLike } from './http.js';
 import {
@@ -20,6 +20,9 @@ import {
 } from './library.js';
 import { connectLive, deleteMessage, isGvng, listMessages, postMessage, setName } from './gvng.js';
 import { octo } from './octo.js';
+import {
+  addBeat as bridgeBeat, addDelivery, answerRequest, getStudioRequest, heartbeat, postStudioRequest, studioOverview, updateOutbox, upsertSession,
+} from './studio.js';
 
 export { GvngRoom } from './gvng-room.js';
 
@@ -93,6 +96,20 @@ async function route(request, env) {
     notAllowed();
   }
 
+  // The studio bridge (Access service token only, never a member login).
+  if (path.startsWith('/api/bridge/')) {
+    const bridge = await currentBridge(request, env);
+    if (!bridge) throw new HttpError(401, 'Studio bridge not authorized.');
+    if (path === '/api/bridge/heartbeat' && method === 'POST') return heartbeat(request, env, bridge);
+    if (path === '/api/bridge/deliveries' && method === 'POST') return addDelivery(request, env, bridge);
+    if (path === '/api/bridge/beats' && method === 'POST') return bridgeBeat(request, env);
+    m = path.match(/^\/api\/bridge\/sessions\/([^/]+)$/);
+    if (m && method === 'PUT') return upsertSession(request, env, bridge, decodeURIComponent(m[1]));
+    m = path.match(new RegExp(`^/api/bridge/requests/${ID}/answer$`));
+    if (m && method === 'POST') return answerRequest(request, env, bridge, m[1]);
+    throw new HttpError(404, 'Unknown bridge route.');
+  }
+
   // Everything else is for invited GVNG members only.
   const member = await currentMember(request, env);
   if (!member) {
@@ -112,7 +129,15 @@ async function route(request, env) {
   if (path === '/api/gvng/messages' && method === 'POST') return postMessage(request, env, member);
   m = path.match(new RegExp(`^/api/gvng/messages/${ID}$`));
   if (m && method === 'DELETE') return deleteMessage(env, member, m[1]);
-  if (path === '/api/octo' && method === 'POST') return octo(request, env);
+  if (path === '/api/octo' && method === 'POST') return octo(request, env, member);
+
+  // STUDIO (read side of the bridge)
+  if (path === '/api/studio' && method === 'GET') return studioOverview(env, member);
+  if (path === '/api/studio/requests' && method === 'POST') return postStudioRequest(request, env, member);
+  m = path.match(new RegExp(`^/api/studio/requests/${ID}$`));
+  if (m && method === 'GET') return getStudioRequest(env, member, m[1]);
+  m = path.match(new RegExp(`^/api/outbox/${ID}$`));
+  if (m && method === 'PATCH') return updateOutbox(request, env, member, m[1]);
   if (path === '/api/links/check' && method === 'POST') return checkLink(request);
   if (path === '/api/activity' && method === 'GET') return activity(env);
 

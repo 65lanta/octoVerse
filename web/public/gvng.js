@@ -366,7 +366,7 @@ function octoLine(text_, kind, items) {
     h('span', {}, text_),
     items && items.length
       ? h('ul', { class: 'octo-items' }, items.map((it) => h('li', {},
-          h('button', { type: 'button', class: 'gv-item', onclick: () => goTo(it.type, it.id) }, it.title),
+          it.plain ? h('span', {}, it.title) : h('button', { type: 'button', class: 'gv-item', onclick: () => goTo(it.type, it.id) }, it.title),
           it.detail ? h('small', {}, it.detail) : null)))
       : null));
   ol.scrollTop = ol.scrollHeight;
@@ -399,6 +399,11 @@ async function runOcto(command) {
     if (await octoPlay(q)) return;
     const res = await api('/api/octo', { method: 'POST', body: { command: q } });
     octoLine(res.reply, 'assistant', res.items);
+    if (res.studioRequest) {
+      const answer = await studioAnswer(res.studioRequest);
+      if (!answer) octoLine('The studio Mac did not answer in time. Try again in a minute.', 'error');
+      else octoLine(answer.text, 'assistant', (answer.items || []).map((t) => ({ title: t, plain: true })));
+    }
   } catch (err) {
     octoLine(err.message, 'error');
   }

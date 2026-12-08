@@ -2,12 +2,14 @@
 // local app's terminal. Answers go only to whoever asked.
 //
 // "play me melodic beats" is handled in the browser (it drives the player).
-// Storage, session, wav and bounce questions need the studio Mac.
+// Storage, session, wav and bounce questions go to the studio Mac through the
+// bridge queue; the browser polls for the answer.
 import { HttpError, body, json, text } from './http.js';
 import { displayName, onlineNow } from './gvng.js';
+import { askStudio } from './studio.js';
 
 const HELP =
-  'Try: “what’s new”, “who’s online”, “not opened”, “who played Night Drive”, “most liked”, or “play me melodic beats”.';
+  'Try: “what’s new”, “who’s online”, “not opened”, “who played Night Drive”, “most liked”, “play me melodic beats”, or ask the studio: “storage”, “session”, “wav”, “bounces”.';
 
 const ago = (iso) => {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -125,18 +127,30 @@ async function online(env) {
   };
 }
 
-export async function answer(env, command) {
+const STUDIO_ASK = [
+  [/(storage|pcloud|space|spazio|disk|disco)/, 'storage', 'pCloud storage'],
+  [/(session|sessione)/, 'session', 'the current session'],
+  [/\bwavs?\b/, 'wav', 'new wav files'],
+  [/(bounce)/, 'bounces', 'bounces'],
+];
+
+async function studio(env, member, command, what) {
+  const r = await askStudio(env, member, command);
+  if (r.offline) {
+    return {
+      reply: `The studio Mac is offline${r.lastSeen ? ` (last seen ${ago(r.lastSeen)})` : ' (the bridge has not connected yet)'}, so I can’t check ${what} right now.`,
+    };
+  }
+  return { reply: `Asking the studio Mac about ${what}…`, studioRequest: r.request.id };
+}
+
+export async function answer(env, command, member) {
   const said = command.replace(/^octo[,:]?\s*/i, '').replace(/[?!.]+$/, '').trim();
   const q = said.toLowerCase();
   if (!q || /^(help|aiuto|\?|commands)$/.test(q)) return { reply: HELP };
   const played = said.match(/^(?:who (?:played|heard|listened to|opened)|chi ha (?:sentito|ascoltato|aperto)|plays?(?: of)?|stats(?: for)?)\s+(.+)$/i);
   if (played) return whoPlayed(env, played[1].replace(/^["“”']|["“”']$/g, '').trim());
-  if (/(storage|pcloud|space|spazio|session|sessione|\bwav\b|bounce)/.test(q)) {
-    return {
-      reply:
-        'That lives on the studio Mac. Storage, session status, wav arrivals and bounces come in with the studio bridge; until then ask 65 or check the local app.',
-    };
-  }
+  for (const [re, command, what] of STUDIO_ASK) if (re.test(q)) return studio(env, member, command, what);
   if (/(online|who'?s here|who is here|chi c'?è|chi ce)/.test(q)) return online(env);
   if (/(new|latest|novit|nuov|recent)/.test(q)) return whatsNew(env);
   if (/(not opened|unopened|non apert|pending|waiting)/.test(q)) return unopened(env);
@@ -144,9 +158,9 @@ export async function answer(env, command) {
   return { reply: `I didn’t get that. ${HELP}` };
 }
 
-export async function octo(request, env) {
+export async function octo(request, env, member) {
   const input = await body(request, 4096);
   const command = text(input.command, 300);
   if (!command) throw new HttpError(400, 'Ask Octo something.');
-  return json(await answer(env, command));
+  return json(await answer(env, command, member));
 }

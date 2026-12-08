@@ -63,7 +63,7 @@ function room(env) {
 
 // Push to the sockets that may see this audience. Never fails the request:
 // the message is already saved and shows up on the next reload.
-async function broadcast(env, audience, payload) {
+export async function broadcast(env, audience, payload) {
   const stub = room(env);
   if (!stub) return;
   try {

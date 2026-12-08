@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/app.css">
   <script src="/music-domain.js" defer></script>
   <script src="/gvng.js" defer></script>
+  <script src="/studio.js" defer></script>
   <script src="/people-import.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
@@ -23,6 +24,7 @@
       <a href="#gvng" data-view="gvng">GVNG <b id="gv-badge" class="badge" hidden></b></a>
       <a href="#music" data-view="music">MUSIC</a>
       <a href="#people" data-view="people">PEOPLE</a>
+      <a href="#studio" data-view="studio">STUDIO</a>
     </nav>
     <label class="search">
       <span class="sr">Search</span>
@@ -79,6 +81,20 @@
         <form id="octo-form" class="octo-form"><span class="octo-prompt">&gt;</span><input name="q" autocomplete="off" aria-label="Ask Octo" placeholder="type a command…"></form>
       </section>
     </aside>
+  </section>
+
+  <section id="studio" class="studio" aria-label="Studio">
+    <div class="st-head">
+      <h2>STUDIO</h2>
+      <div class="st-head-status"></div>
+    </div>
+    <div class="st-body">
+      <div>
+        <h3>SESSIONS</h3>
+        <div class="st-sessions"><p class="sub">Loading…</p></div>
+      </div>
+      <aside class="st-outbox" hidden></aside>
+    </div>
   </section>
 
   <div id="bulk" class="bulk" hidden>
