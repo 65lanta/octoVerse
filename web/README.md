@@ -2,7 +2,9 @@
 
 The GVNG's shared octoVerse in the browser, at three sections:
 
-- **BEATS:** the shared beat library.
+- **BEATS:** the shared beat library. A beat's own link is its Original;
+  alternate bounces (Alt 1, Alt 2…) are added as extra links, each with its
+  own sends and plays.
 - **MUSIC:** songs and their versions (demo, rough, mixes, master…), each
   version linked to the beat it was made on, with likes and comments
   (optionally pinned to a version and a time in the track).
@@ -10,7 +12,7 @@ The GVNG's shared octoVerse in the browser, at three sections:
   labels, engineers, sync, music supervisors), used as the recipient picker
   when sending.
 
-Beats and song versions can both be sent as tracked links.
+Beats, their alternates and song versions can all be sent as tracked links.
 
 **Audio never lives here.** Every file stays in its owner's Dropbox or pCloud.
 octoVerse stores only the share link plus metadata, and records who opened,
@@ -65,7 +67,7 @@ not visible.
 | Piece | Use |
 |---|---|
 | Workers | API, stream proxy, static files (`src/`, `public/`) |
-| D1 | beats, songs, versions, people, links, listen events, likes, comments, GVNG messages (`migrations/`) |
+| D1 | beats, beat versions, songs, versions, people, links, listen events, likes, comments, GVNG messages (`migrations/`) |
 | Durable Objects | one `GvngRoom` (SQLite class, free plan): GVNG WebSockets, presence, boop relay (`src/gvng-room.js`) |
 | Access | GVNG login with an emailed one-time code |
 

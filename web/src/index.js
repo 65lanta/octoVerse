@@ -1,7 +1,10 @@
 import { currentMember } from './auth.js';
 import { SourceError } from './sources.js';
 import { HttpError, isAdmin, json, now, setLike } from './http.js';
-import { archiveBeat, beatDetail, beatStream, checkLink, createBeat, getBeat, listBeats, setBeatTags, updateBeat } from './beats.js';
+import {
+  addBeatVersion, archiveBeat, archiveBeatVersion, beatDetail, beatStream, beatVersionStream, checkLink, createBeat, getBeat, getBeatVersion,
+  listBeats, setBeatTags, updateBeat, updateBeatVersion,
+} from './beats.js';
 import {
   addVersion, archiveSong, archiveVersion, createSong, getSong, getVersion, listSongs,
   setSongTags, songDetail, updateSong, updateVersion, versionStream, SONG_STATUSES, VERSION_KINDS,
@@ -116,9 +119,10 @@ async function route(request, env) {
   // BEATS
   if (path === '/api/beats' && method === 'GET') return listBeats(env, member);
   if (path === '/api/beats' && method === 'POST') return createBeat(request, env, member);
-  m = path.match(new RegExp(`^/api/beats/${ID}(/stream|/sends|/events|/tags|/like|/categories|/comments)?$`));
+  m = path.match(new RegExp(`^/api/beats/${ID}(/stream|/sends|/events|/tags|/like|/categories|/comments|/versions)?$`));
   if (m) {
     const [, id, sub] = m;
+    if (sub === '/versions' && method === 'POST') return addBeatVersion(request, env, member, id);
     if (!sub && method === 'GET') return beatDetail(env, member, id, origin);
     if (!sub && method === 'PATCH') return updateBeat(request, env, member, id);
     if (!sub && method === 'DELETE') return archiveBeat(env, id);
@@ -134,6 +138,18 @@ async function route(request, env) {
     await getBeat(env, id);
     if (sub === '/sends' && method === 'POST') return createSend(request, env, member, { beatId: id }, origin);
     if (sub === '/events' && method === 'POST') return memberEvent(request, env, member, { beatId: id });
+    notAllowed();
+  }
+  m = path.match(new RegExp(`^/api/beat-versions/${ID}(/stream|/sends|/events)?$`));
+  if (m) {
+    const [, id, sub] = m;
+    if (!sub && method === 'PATCH') return updateBeatVersion(request, env, id);
+    if (!sub && method === 'DELETE') return archiveBeatVersion(env, id);
+    if (sub === '/stream' && method === 'GET') return beatVersionStream(request, env, id);
+    const v = await getBeatVersion(env, id);
+    const target = { beatId: v.beat_id, beatVersionId: id };
+    if (sub === '/sends' && method === 'POST') return createSend(request, env, member, target, origin);
+    if (sub === '/events' && method === 'POST') return memberEvent(request, env, member, target);
     notAllowed();
   }
 

@@ -30,7 +30,7 @@ Legend: ✅ done · 🔨 phase to build · 🖥 needs the studio Mac (bridge)
 | Target artist, mood, format, source, modified | ✅ |
 | Beat credits (main + additional producers) | ✅ |
 | Categories + auto-analysis, filters, sort, manual order, search | ✅ |
-| Beat versions (Original / Alternate) | 🔨 1b (beats use song versions model later) |
+| Beat versions (Original / Alternate) | ✅ beat link = Original, + VERSION adds alternates with their own links and plays |
 | Add to artist / project | ✅ |
 | Downloads intake (newest 80 audio files) | 🖥 4 |
 | Preserve beat into pCloud BEAT-LIBRARY + canonical index | 🖥 4 |

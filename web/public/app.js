@@ -428,7 +428,7 @@ function itemRow(item, type, playEl, sub) {
 }
 
 function beatRowEl(b) {
-  const sub = [itemCategories(b, 'beat').classification, ...(b.tags || [])].join(' · ') + likeMark(b) + (b.comments ? ` · ✎ ${b.comments}` : '');
+  const sub = [itemCategories(b, 'beat').classification, ...(b.tags || [])].join(' · ') + likeMark(b) + (b.comments ? ` · ✎ ${b.comments}` : '') + (b.alternates ? ` · +${b.alternates} alt` : '');
   return itemRow(b, 'beat', playButton(b.title, `beat:${b.id}`, () => playBeat(b, visibleItems())), sub);
 }
 
@@ -1089,7 +1089,7 @@ function beatEditForm(beat) {
   return f;
 }
 
-async function showBeat(id, { freshLink } = {}) {
+async function showBeat(id, { freshLink, openVersion } = {}) {
   const side = $('#side');
   let data;
   try {
@@ -1099,8 +1099,9 @@ async function showBeat(id, { freshLink } = {}) {
     return;
   }
   if (!isSelected('beat', id)) return;
-  const { beat, sends, memberPlays, songs, comments } = data;
-  const reopen = () => showBeat(id);
+  const { beat, sends, memberPlays, songs, comments, alternates = [] } = data;
+  const reopen = () => showBeat(id, { openVersion });
+  const addAlt = addBeatVersionForm(beat, alternates.length);
   const info = h('div', {},
     h('h2', {}, beat.title),
     h('div', { class: 'meta' },
@@ -1129,9 +1130,28 @@ async function showBeat(id, { freshLink } = {}) {
     actions,
     songs.length ? h('h3', {}, 'SONGS ON THIS BEAT') : null,
     songs.length ? h('ul', { class: 'feed' }, songs.map((s) => h('li', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); goTo('song', s.id); } }, s.title), s.artist ? ` · ${s.artist}` : ''))) : null,
-    h('h3', {}, 'SEND'),
+    h('div', { class: 'h3-row' },
+      h('h3', {}, `VERSIONS (${alternates.length + 1})`),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => { addAlt.hidden = !addAlt.hidden; if (!addAlt.hidden) $('input', addAlt).focus(); } }, '+ VERSION')),
+    addAlt,
+    h('details', { class: 'version-group', open: true },
+      h('summary', {}, h('b', {}, 'ORIGINAL'), h('small', {}, '1 revision')),
+      h('ul', { class: 'versions' },
+        h('li', { class: 'version' },
+          h('div', { class: 'version-top' },
+            playButton(beat.title, `beat:${beat.id}`, () => playBeat(beat)),
+            h('div', { class: 'version-name' }, h('b', {}, 'Original'), h('span', { class: 'chip' }, [beat.format, beat.sourceKind].filter(Boolean).join(' · '))),
+            h('span', { class: 'send-when' }, `${short(beat.addedBy)} · ${ago(beat.createdAt)}`)),
+          beat.filename ? h('div', { class: 'sub' }, beat.filename) : null))),
+    alternates.length
+      ? h('details', { class: 'version-group', open: true },
+          h('summary', {}, h('b', {}, 'ALTERNATE'), h('small', {}, `${alternates.length} revision${alternates.length === 1 ? '' : 's'}`)),
+          h('ul', { class: 'versions' }, alternates.map((v) =>
+            beatVersionCard(beat, v, { open: openVersion === v.id, freshLink: openVersion === v.id ? freshLink : null }, reopen))))
+      : null,
+    h('h3', {}, alternates.length ? 'SEND THE ORIGINAL' : 'SEND'),
     sendForm(`/api/beats/${beat.id}/sends`, (link) => showBeat(id, { freshLink: link })),
-    freshLink ? freshLinkBox(freshLink) : null,
+    freshLink && !openVersion ? freshLinkBox(freshLink) : null,
     h('h3', {}, `LINKS (${sends.length})`),
     sends.length ? h('ul', { class: 'sends' }, sends.map((s) => sendItem(s, reopen))) : h('p', { class: 'sub' }, 'Not sent to anyone yet.'),
     categoriesBlock(beat, 'beat', reopen),
@@ -1139,6 +1159,74 @@ async function showBeat(id, { freshLink } = {}) {
     ...gvngPlays(memberPlays),
   ].flat(Infinity).filter(Boolean));
   paintBars($('#side'));
+}
+
+// Alternate bounces of a beat (the beat's own link is the Original).
+function beatVersionCard(beat, v, { open, freshLink }, reopen) {
+  const sendBox = h('div', { class: 'version-send', hidden: !open });
+  if (open) sendBox.append(sendForm(`/api/beat-versions/${v.id}/sends`, (link) => showBeat(beat.id, { openVersion: v.id, freshLink: link })));
+  if (freshLink) sendBox.append(freshLinkBox(freshLink));
+  return h('li', { class: 'version' },
+    h('div', { class: 'version-top' },
+      playButton(`${beat.title} ${v.label}`, `beat-version:${v.id}`, () => playBeatVersion(beat, v)),
+      h('div', { class: 'version-name' }, h('b', {}, v.label), h('span', { class: 'chip' }, [v.format, v.sourceKind].filter(Boolean).join(' · '))),
+      h('span', { class: 'send-when' }, `${short(v.addedBy)} · ${ago(v.createdAt)}`)),
+    v.notes ? h('div', { class: 'sub' }, v.notes) : null,
+    h('div', { class: 'version-actions' },
+      h('button', {
+        class: 'btn btn-small',
+        type: 'button',
+        onclick: () => showBeat(beat.id, { openVersion: open ? null : v.id }),
+      }, open ? 'HIDE SEND' : `SEND${v.sends.length ? ` · ${v.sends.length}` : ''}`),
+      h('button', {
+        class: 'btn btn-small',
+        type: 'button',
+        onclick: async () => {
+          const label = prompt('Version name', v.label);
+          if (!label || label.trim() === v.label) return;
+          try {
+            await api(`/api/beat-versions/${v.id}`, { method: 'PATCH', body: { label } });
+            reopen();
+          } catch (err) {
+            toast(err.message);
+          }
+        },
+      }, 'RENAME'),
+      removeButton('REMOVE', `Remove version "${v.label}"? Its links stop working. The file in your cloud is not touched.`, `/api/beat-versions/${v.id}`, async () => {
+        await refresh();
+        showBeat(beat.id);
+      })),
+    sendBox,
+    open && v.sends.length ? h('ul', { class: 'sends' }, v.sends.map((s) => sendItem(s, reopen))) : null,
+    open ? gvngPlays(v.memberPlays) : null,
+  );
+}
+
+function addBeatVersionForm(beat, count) {
+  const status = h('div', { class: 'link-status', role: 'status' });
+  const f = h('form', { class: 'send-form', hidden: true },
+    h('input', { type: 'text', name: 'link', placeholder: 'Dropbox or pCloud link of the alternate bounce', required: true }),
+    status,
+    h('input', { type: 'text', name: 'label', placeholder: `Alt ${count + 1}`, maxlength: '80' }),
+    h('textarea', { name: 'notes', rows: '2', placeholder: 'What is different (optional)', maxlength: '2000' }),
+    h('button', { class: 'btn btn-primary', type: 'submit' }, 'ADD VERSION'),
+  );
+  linkChecker(f, status);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', f);
+    btn.disabled = true;
+    try {
+      await api(`/api/beats/${beat.id}/versions`, { method: 'POST', body: Object.fromEntries(new FormData(f)) });
+      await refresh();
+      showBeat(beat.id);
+    } catch (err) {
+      status.className = 'link-status bad';
+      status.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+  return f;
 }
 
 // ---------- song panel ----------
@@ -1441,6 +1529,21 @@ function beatTrack(b) {
     stream: `/api/beats/${b.id}/stream`,
     events: `/api/beats/${b.id}/events`,
   };
+}
+
+function beatVersionTrack(b, v) {
+  return {
+    ...beatTrack(b),
+    key: `beat-version:${v.id}`,
+    title: `${b.title} — ${v.label}`,
+    stream: `/api/beat-versions/${v.id}/stream`,
+    events: `/api/beat-versions/${v.id}/events`,
+    beatVersionId: v.id,
+  };
+}
+
+function playBeatVersion(b, v) {
+  play(beatVersionTrack(b, v));
 }
 
 function versionTrack(song, v) {

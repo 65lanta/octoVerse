@@ -29,6 +29,7 @@ export function beatRow(r, member) {
     sends: r.sends ?? undefined,
     lastActivity: r.last_activity ?? undefined,
     comments: r.comment_count ?? undefined,
+    alternates: r.alt_count ?? undefined,
     ...likeFields(r, member),
   };
 }
@@ -46,6 +47,7 @@ export async function listBeats(env, member) {
     `SELECT b.*, ${tagList('beat', 'b')}, ${likedBy('beat', 'b')}, ${PROJECT_NAME('b')},
        (SELECT COUNT(*) FROM comments c WHERE c.beat_id = b.id AND c.deleted_at IS NULL) AS comment_count,
        (SELECT COUNT(*) FROM sends s WHERE s.beat_id = b.id AND s.revoked_at IS NULL) AS sends,
+       (SELECT COUNT(*) FROM beat_versions bv WHERE bv.beat_id = b.id AND bv.archived_at IS NULL) AS alt_count,
        (SELECT MAX(e.at) FROM events e WHERE e.beat_id = b.id AND e.send_id IS NOT NULL AND e.kind <> 'progress') AS last_activity
      FROM beats b WHERE b.archived_at IS NULL ORDER BY b.sort_order IS NULL, b.sort_order, b.created_at DESC LIMIT 2000`,
   ).all();
@@ -130,6 +132,7 @@ export async function archiveBeat(env, id) {
   const t = now();
   await env.DB.batch([
     env.DB.prepare('UPDATE beats SET archived_at = ?, updated_at = ? WHERE id = ?').bind(t, t, id),
+    env.DB.prepare('UPDATE beat_versions SET archived_at = ? WHERE beat_id = ? AND archived_at IS NULL').bind(t, id),
     env.DB.prepare('UPDATE sends SET revoked_at = ? WHERE beat_id = ? AND revoked_at IS NULL').bind(t, id),
   ]);
   return json({ archived: true });
@@ -138,10 +141,23 @@ export async function archiveBeat(env, id) {
 export async function beatDetail(env, member, id, origin) {
   const row = await getBeat(env, id);
   const { results: songs } = await env.DB.prepare('SELECT id, title, artist FROM songs WHERE beat_id = ? AND archived_at IS NULL').bind(id).all();
+  const { results: alts } = await env.DB.prepare(
+    'SELECT * FROM beat_versions WHERE beat_id = ? AND archived_at IS NULL ORDER BY created_at',
+  )
+    .bind(id)
+    .all();
   return json({
     beat: beatRow(row, member),
-    sends: await sendsFor(env, 'beat_id', id, origin),
-    memberPlays: await memberPlays(env, 'beat_id', id),
+    // Sends and plays of the Original; each alternate carries its own.
+    sends: await sendsFor(env, 'beat_id', id, origin, { onlyOriginal: true }),
+    memberPlays: await memberPlays(env, 'beat_id', id, { onlyOriginal: true }),
+    alternates: await Promise.all(
+      alts.map(async (v) => ({
+        ...beatVersionRow(v),
+        sends: await sendsFor(env, 'beat_version_id', v.id, origin),
+        memberPlays: await memberPlays(env, 'beat_version_id', v.id),
+      })),
+    ),
     comments: await commentsFor(env, member, 'beat_id', id),
     songs,
   });
@@ -151,5 +167,87 @@ export async function beatStream(request, env, id) {
   const row = await getBeat(env, id);
   const download = new URL(request.url).searchParams.get('download') === '1';
   const filename = row.filename || `${row.title}.wav`;
+  return streamAudio(request, { kind: row.source_kind, url: row.source_url, filename }, { download, filename });
+}
+
+// ---------- versions: the beat's link is the Original, these are alternates ----------
+
+export function beatVersionRow(r) {
+  return {
+    id: r.id,
+    beatId: r.beat_id,
+    label: r.label,
+    kind: 'alternate',
+    sourceKind: r.source_kind,
+    filename: r.filename,
+    format: (r.filename || '').match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || null,
+    notes: r.notes,
+    addedBy: r.added_by,
+    createdAt: r.created_at,
+  };
+}
+
+export async function getBeatVersion(env, id) {
+  const row = await env.DB.prepare(
+    `SELECT bv.*, b.title AS beat_title FROM beat_versions bv JOIN beats b ON b.id = bv.beat_id
+     WHERE bv.id = ? AND bv.archived_at IS NULL AND b.archived_at IS NULL`,
+  )
+    .bind(id)
+    .first();
+  if (!row) throw new HttpError(404, 'Version not found.');
+  return row;
+}
+
+const touchBeat = (env, beatId) => env.DB.prepare('UPDATE beats SET updated_at = ? WHERE id = ?').bind(now(), beatId);
+
+export async function addBeatVersion(request, env, member, beatId) {
+  const beat = await getBeat(env, beatId);
+  const input = await body(request);
+  const source = normalizeSource(input.link);
+  const dupe =
+    beat.source_url === source.url ||
+    (await env.DB.prepare('SELECT id FROM beat_versions WHERE beat_id = ? AND source_url = ? AND archived_at IS NULL').bind(beatId, source.url).first());
+  if (dupe) throw new HttpError(409, 'This link is already a version of this beat.');
+  const probe = await probeSource(source);
+  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM beat_versions WHERE beat_id = ?').bind(beatId).first();
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO beat_versions (id, beat_id, label, source_kind, source_url, filename, notes, added_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id, beatId, text(input.label, 80) || `Alt ${(count?.n ?? 0) + 1}`, source.kind, source.url,
+      probe.filename || source.filename, text(input.notes, 2000), member, now(),
+    ),
+    touchBeat(env, beatId),
+  ]);
+  return json({ version: beatVersionRow(await getBeatVersion(env, id)) }, 201);
+}
+
+export async function updateBeatVersion(request, env, id) {
+  const row = await getBeatVersion(env, id);
+  const input = await body(request);
+  const label = input.label === undefined ? row.label : text(input.label, 80);
+  if (!label) throw new HttpError(400, 'Label is required.');
+  const notes = input.notes === undefined ? row.notes : text(input.notes, 2000);
+  await env.DB.prepare('UPDATE beat_versions SET label = ?, notes = ? WHERE id = ?').bind(label, notes, id).run();
+  return json({ version: beatVersionRow(await getBeatVersion(env, id)) });
+}
+
+export async function archiveBeatVersion(env, id) {
+  const row = await getBeatVersion(env, id);
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE beat_versions SET archived_at = ? WHERE id = ?').bind(t, id),
+    env.DB.prepare('UPDATE sends SET revoked_at = ? WHERE beat_version_id = ? AND revoked_at IS NULL').bind(t, id),
+    touchBeat(env, row.beat_id),
+  ]);
+  return json({ archived: true });
+}
+
+export async function beatVersionStream(request, env, id) {
+  const row = await getBeatVersion(env, id);
+  const download = new URL(request.url).searchParams.get('download') === '1';
+  const filename = row.filename || `${row.beat_title} (${row.label}).wav`;
   return streamAudio(request, { kind: row.source_kind, url: row.source_url, filename }, { download, filename });
 }
