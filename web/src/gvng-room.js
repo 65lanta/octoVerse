@@ -1,14 +1,17 @@
 // GvngRoom: one Durable Object holding every open GVNG WebSocket.
 //
 // It fans chat out, keeps the online roster (with what each person is
-// playing) and relays boop audio live. Boop audio is never written anywhere;
-// only a history row (who, audience, length) goes to D1.
+// playing, and who is in session) and relays boop audio live. Each boop is
+// also kept as a voice note in D1 (see gvng.js). People in session get the
+// boop muted: no audio is pushed to them, it waits in the chat.
 //
 // Uses the WebSocket Hibernation API, so an idle room costs nothing.
-import { AUDIENCES, MAX_BOOP_SECONDS, insertMessage } from './gvng.js';
+import { AUDIENCES, MAX_BOOP_SECONDS, PLAY_LIMITS, base64ToBytes, insertMessage, saveVoiceNote } from './gvng.js';
 
 const MAX_BOOP_BASE64 = 600 * 1024; // ~450 KB of audio, about 20 s of Opus
 const MIME_RE = /^audio\/(webm|ogg|mp4|mpeg|aac)(;\s*codecs="?[a-z0-9.,\s]+"?)?$/i;
+
+const busy = (a) => Boolean(a && a.busyUntil && a.busyUntil > Date.now());
 
 export class GvngRoom {
   constructor(ctx, env) {
@@ -30,6 +33,7 @@ export class GvngRoom {
         email: request.headers.get('x-member'),
         name: request.headers.get('x-name'),
         gvng: request.headers.get('x-gvng') === '1',
+        busyUntil: Date.parse(request.headers.get('x-busy-until') || '') || 0,
         playing: null,
         at: Date.now(),
       });
@@ -40,6 +44,16 @@ export class GvngRoom {
     if (url.pathname === '/broadcast' && request.method === 'POST') {
       const { audience, payload } = await request.json();
       this.send(audience, payload);
+      return new Response('ok');
+    }
+    if (url.pathname === '/busy' && request.method === 'POST') {
+      const { email, until } = await request.json();
+      const busyUntil = Date.parse(until || '') || 0;
+      for (const ws of this.sockets()) {
+        const a = ws.deserializeAttachment();
+        if (a && a.email === email) ws.serializeAttachment({ ...a, busyUntil });
+      }
+      this.pushPresence();
       return new Response('ok');
     }
     if (url.pathname === '/presence') return Response.json({ online: this.roster() });
@@ -58,8 +72,8 @@ export class GvngRoom {
       if (!a || !a.email) continue;
       const prev = byEmail.get(a.email);
       if (!prev || (a.playing && (!prev.playing || a.at > prev.at))) {
-        byEmail.set(a.email, { email: a.email, name: a.name, gvng: a.gvng, playing: a.playing });
-      }
+        byEmail.set(a.email, { email: a.email, name: a.name, gvng: a.gvng, playing: a.playing, busy: busy(a) || Boolean(prev && prev.busy) });
+      } else if (busy(a)) prev.busy = true;
     }
     return [...byEmail.values()].sort((x, y) => x.name.localeCompare(y.name));
   }
@@ -108,14 +122,39 @@ export class GvngRoom {
       if (!audio || audio.length > MAX_BOOP_BASE64 || !/^[A-Za-z0-9+/=]+$/.test(audio) || !MIME_RE.test(mime) || seconds < 0.3) {
         return ws.send(JSON.stringify({ type: 'error', message: 'That boop could not be sent.' }));
       }
+      const maxPlays = PLAY_LIMITS.includes(msg.plays) ? msg.plays : null;
       let message;
       try {
-        message = await insertMessage(this.env, { member: me.email, audience, kind: 'boop', seconds: Math.round(seconds * 10) / 10 });
+        message = await insertMessage(this.env, { member: me.email, audience, kind: 'boop', seconds: Math.round(seconds * 10) / 10, maxPlays });
       } catch (err) {
         console.error('boop history', err);
-        message = { id: crypto.randomUUID(), member: me.email, name: me.name, audience, kind: 'boop', body: '', seconds, item: null, createdAt: new Date().toISOString() };
+        message = { id: crypto.randomUUID(), member: me.email, name: me.name, audience, kind: 'boop', body: '', seconds, item: null, createdAt: new Date().toISOString(), maxPlays, myPlays: 0 };
       }
-      this.send(audience, { type: 'boop', message, mime, audio });
+      try {
+        await saveVoiceNote(this.env, message.id, mime.split(';')[0], base64ToBytes(audio));
+        message.hasAudio = true;
+      } catch (err) {
+        console.error('boop voice note', err);
+        message.hasAudio = false;
+      }
+      this.sendBoop(audience, me, message, mime, audio);
+    }
+  }
+
+  // Live audio to people who can hear it now; a muted voice note to people
+  // in session; the sender gets the chat row only.
+  sendBoop(audience, me, message, mime, audio) {
+    const live = JSON.stringify({ type: 'boop', message, mime, audio });
+    const muted = JSON.stringify({ type: 'boop', message, muted: true });
+    const mine = JSON.stringify({ type: 'boop', message, mine: true });
+    for (const ws of this.sockets()) {
+      const a = ws.deserializeAttachment();
+      if (!a || (audience === 'gvng' && !a.gvng)) continue;
+      try {
+        ws.send(a.email === me.email ? mine : busy(a) ? muted : live);
+      } catch {
+        /* closed in the meantime */
+      }
     }
   }
 

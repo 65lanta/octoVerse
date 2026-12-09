@@ -13,8 +13,9 @@ const gv = {
   wsState: 'offline',
   retry: 0,
   unread: 0,
-  boopAudio: new Map(), // message id -> object URL of a boop heard this session
   recorder: null,
+  // How many times each listener may play my boops: 1, 2 or null (forever).
+  plays: ({ 1: 1, 2: 2 })[localStorage.getItem('octoverse.gvng.plays')] || null,
   autoplay: localStorage.getItem('octoverse.gvng.autoplay') !== 'off',
 };
 
@@ -150,6 +151,7 @@ function gvngShow() {
   if (!iAmGvng()) gv.audience = 'everyone';
   gvRenderAudience();
   gvRenderOnline();
+  gvRenderBoopSettings();
   gvSetState(gv.wsState);
   gvEl('#octo-who').textContent = state.me ? short(state.me.email) : '';
   gvRenderThread(true);
@@ -178,6 +180,7 @@ function gvRenderOnline() {
         h('i', { 'aria-hidden': 'true' }),
         h('b', {}, p.name + (p.email === meEmail() ? ' (you)' : '')),
         p.gvng ? null : h('small', {}, 'guest'),
+        p.busy ? h('small', { class: 'gv-busy-chip' }, 'in session') : null,
         p.playing ? h('small', { class: 'gv-playing' }, `♪ ${p.playing}`) : null))
     : [h('li', { class: 'sub' }, gv.wsState === 'live' ? 'Just you.' : 'Not connected.')]));
 }
@@ -197,10 +200,7 @@ function gvMessageEl(m) {
   const time = new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   let content;
   if (m.kind === 'boop') {
-    const url = gv.boopAudio.get(m.id);
-    content = h('p', { class: 'gv-boop' },
-      h('span', {}, `🔊 boop · ${m.seconds ? `${Math.round(m.seconds)}s` : ''}`),
-      url ? h('button', { class: 'btn btn-small', type: 'button', onclick: () => new Audio(url).play().catch(() => {}) }, 'REPLAY') : null);
+    content = voiceNoteEl(m, mine);
   } else {
     content = [
       m.body ? h('p', {}, m.body) : null,
@@ -318,7 +318,7 @@ async function boopStart() {
       r.onload = () => resolve(String(r.result));
       r.readAsDataURL(blob);
     });
-    const ok = gvSend({ type: 'boop', audience: gv.audience, mime: blob.type, seconds, audio: dataUrl.slice(dataUrl.indexOf(',') + 1) });
+    const ok = gvSend({ type: 'boop', audience: gv.audience, mime: blob.type, seconds, plays: gv.plays, audio: dataUrl.slice(dataUrl.indexOf(',') + 1) });
     gvEl('#boop-status').textContent = ok ? `booped ${Math.round(seconds)}s to ${gv.audience === 'everyone' ? 'everyone online' : 'OctoGVNG'}` : 'not sent — offline';
   };
   rec.start(250);
@@ -332,8 +332,63 @@ function boopStop() {
   if (gv.recorder && gv.recorder.state === 'recording') gv.recorder.stop();
 }
 
+const playsLabel = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : 'forever');
+
+// A boop in the chat: a voice note with its play limit.
+function voiceNoteEl(m, mine) {
+  const left = m.maxPlays == null ? null : Math.max(m.maxPlays - (m.myPlays || 0), 0);
+  let state_;
+  if (m.hasAudio === false) state_ = 'gone';
+  else if (!mine && left === 0) state_ = 'used';
+  const btn = state_
+    ? h('span', { class: 'sub' }, state_ === 'gone' ? 'expired' : 'played')
+    : h('button', { class: 'btn btn-small', type: 'button', onclick: () => playVoiceNote(m, btn) }, mine || left == null ? '▶ PLAY' : `▶ PLAY (${left} left)`);
+  return h('p', { class: 'gv-boop' },
+    h('span', {}, `🔊 boop · ${m.seconds ? `${Math.round(m.seconds)}s` : ''}`),
+    m.maxPlays ? h('small', { class: 'chip' }, playsLabel(m.maxPlays)) : null,
+    btn);
+}
+
+// Music ducks while a boop plays.
+function playBoopUrl(url, onEnd) {
+  const a = new Audio(url);
+  const wasPlaying = state.playing && !audio.paused;
+  const vol = audio.volume;
+  if (wasPlaying) audio.volume = Math.min(vol, 0.25);
+  const restore = () => { audio.volume = vol; URL.revokeObjectURL(url); if (onEnd) onEnd(); };
+  a.addEventListener('ended', restore);
+  return a.play().catch((err) => { restore(); throw err; });
+}
+
+async function playVoiceNote(m, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/gvng/voice/${m.id}/audio`, { credentials: 'same-origin' });
+    if (res.status === 401) return location.reload();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 410) {
+        if (/expired/i.test(data.error || '')) m.hasAudio = false;
+        else m.myPlays = m.maxPlays;
+      }
+      throw new Error(data.error || `Error ${res.status}`);
+    }
+    if (m.member !== meEmail()) m.myPlays = (m.myPlays || 0) + 1;
+    await playBoopUrl(URL.createObjectURL(await res.blob()));
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    gvRenderThread();
+  }
+}
+
 function gvHearBoop(msg) {
   const m = msg.message;
+  if (msg.mine) return;
+  if (msg.muted) {
+    toast(`🔇 ${m.name} booped — saved as a voice note (you're in session)`);
+    return;
+  }
   let url;
   try {
     const bin = atob(msg.audio);
@@ -343,18 +398,46 @@ function gvHearBoop(msg) {
   } catch {
     return;
   }
-  gv.boopAudio.set(m.id, url);
-  if (state.view === 'gvng') gvRenderThread();
-  if (m.member === meEmail()) return;
   toast(`🔊 ${m.name} booped${m.audience === 'everyone' ? ' everyone' : ''}`);
-  if (!gv.autoplay) return;
-  const a = new Audio(url);
-  // Duck the music while someone talks.
-  const wasPlaying = state.playing && !audio.paused;
-  const vol = audio.volume;
-  if (wasPlaying) audio.volume = Math.min(vol, 0.25);
-  a.addEventListener('ended', () => { audio.volume = vol; });
-  a.play().catch(() => { audio.volume = vol; toast(`${m.name} booped — click REPLAY in GVNG to hear it`); });
+  if (!gv.autoplay) {
+    URL.revokeObjectURL(url);
+    return;
+  }
+  // Heard live = one play. If the browser blocks autoplay, nothing is
+  // counted and the voice note waits in the chat.
+  playBoopUrl(url)
+    .then(() => {
+      if (!m.hasAudio) return;
+      m.myPlays = (m.myPlays || 0) + 1;
+      gvRenderThread();
+      api(`/api/gvng/voice/${m.id}/played`, { method: 'POST' }).catch(() => {});
+    })
+    .catch(() => toast(`${m.name} booped — press PLAY in GVNG to hear it`));
+}
+
+// ---------- in session + play limit ----------
+
+function gvRenderBoopSettings() {
+  const busy = Boolean(state.me && state.me.busy);
+  const b = gvEl('#gv-busy');
+  if (b) {
+    b.setAttribute('aria-pressed', String(busy));
+    b.textContent = busy ? 'IN SESSION — BOOPS MUTED' : 'IN SESSION: OFF';
+  }
+  for (const x of document.querySelectorAll('[data-plays]')) {
+    x.setAttribute('aria-pressed', String((x.dataset.plays === 'forever' ? null : Number(x.dataset.plays)) === gv.plays));
+  }
+}
+
+async function gvToggleBusy() {
+  try {
+    const res = await api('/api/gvng/busy', { method: 'POST', body: { on: !state.me.busy } });
+    state.me.busy = res.busy;
+    gvRenderBoopSettings();
+    toast(res.busy ? 'In session: boops wait as voice notes (12 h max)' : 'Boops play out loud again');
+  } catch (err) {
+    toast(err.message);
+  }
 }
 
 // ---------- Octo terminal ----------
@@ -417,6 +500,14 @@ function openNameDialog() {
     h('p', { class: 'hint' }, 'How the GVNG sees you in chat and on boop.radio.'),
     h('input', { name: 'name', maxlength: '40', value: state.me.name || '', placeholder: short(state.me.email), required: true }),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'autoplay', checked: gv.autoplay }), 'Play boops out loud as they arrive'),
+    state.me.session ? h('div', { class: 'device-line' },
+      h('p', { class: 'hint small' }, deviceText(state.me.session)),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: async (e) => {
+        const btn = e.currentTarget;
+        const s = await setDevice(!state.me.session.trusted);
+        btn.previousSibling.textContent = deviceText(s);
+        btn.textContent = s.trusted ? 'MAKE IT SHARED' : 'THIS IS MY COMPUTER';
+      } }, state.me.session.trusted ? 'MAKE IT SHARED' : 'THIS IS MY COMPUTER')) : null,
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'CANCEL'),
       h('button', { class: 'btn btn-primary', type: 'submit' }, 'SAVE')),
@@ -478,6 +569,14 @@ window.addEventListener('DOMContentLoaded', () => {
     input.value = '';
     runOcto(v);
   });
+  gvEl('#gv-busy').addEventListener('click', () => { if (state.me) gvToggleBusy(); });
+  for (const x of document.querySelectorAll('[data-plays]')) {
+    x.addEventListener('click', () => {
+      gv.plays = x.dataset.plays === 'forever' ? null : Number(x.dataset.plays);
+      localStorage.setItem('octoverse.gvng.plays', x.dataset.plays);
+      gvRenderBoopSettings();
+    });
+  }
   const boop = gvEl('#boop');
   boop.addEventListener('pointerdown', (e) => {
     e.preventDefault();

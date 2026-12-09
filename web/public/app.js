@@ -2066,6 +2066,54 @@ $('#search').addEventListener('keydown', (e) => {
   else if (first.latestVersion) playSong(first, visibleItems().filter((x) => x.latestVersion));
 });
 
+// ---------- this device: shared (studio) or my computer ----------
+
+const logoutNow = () => { location.href = '/api/logout'; };
+
+function deviceText(sess) {
+  return sess.trusted
+    ? `My computer — you stay signed in for ${sess.trustedDays} days.`
+    : `Shared / studio computer — you are signed out after ${sess.idleMinutes} min without activity, or when the browser closes.`;
+}
+
+async function setDevice(trusted) {
+  const res = await api('/api/session', { method: 'POST', body: { trusted } });
+  state.me.session = res.session;
+  deviceIdle();
+  toast(trusted ? 'This computer stays signed in' : 'Shared computer: short session');
+  return res.session;
+}
+
+function askDevice() {
+  const box = h('div', { class: 'send-form device-ask' },
+    h('h2', {}, 'IS THIS YOUR COMPUTER?'),
+    h('p', { class: 'hint' }, 'On a studio or shared computer octoVerse signs you out by itself, so nobody gets in after you leave.'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn', type: 'button', onclick: async () => { await setDevice(false); modal.close(); } }, 'SHARED / STUDIO'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { await setDevice(true); modal.close(); } }, 'MY COMPUTER')),
+    h('p', { class: 'hint small' }, 'Shared: signed out after 1 hour idle or when the browser closes. My computer: signed in for 30 days. You can change it under your name.'));
+  openModal(box);
+  // Closing the question without answering keeps the safe choice.
+  modal.addEventListener('close', () => { if (!state.me.session.asked) setDevice(false).catch(() => {}); }, { once: true });
+}
+
+// On a shared computer, an open page left alone signs itself out too.
+let idleTimer = null;
+let lastActive = Date.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+  window.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true, capture: true });
+}
+function deviceIdle() {
+  clearInterval(idleTimer);
+  const sess = state.me && state.me.session;
+  if (!sess || sess.trusted) return;
+  idleTimer = setInterval(() => {
+    // Music playing counts as being here.
+    if (state.playing && !audio.paused) lastActive = Date.now();
+    if (Date.now() - lastActive > sess.idleMinutes * 60000) logoutNow();
+  }, 30000);
+}
+
 (async function boot() {
   try {
     const me = await api('/api/me');
@@ -2073,6 +2121,10 @@ $('#search').addEventListener('keydown', (e) => {
     $('#me').textContent = `${me.name}${me.role === 'admin' ? ' · admin' : me.gvng ? '' : ' · guest'}`;
     $('#me').title = `${me.email} — click to change your name`;
     $('#manage-tags').hidden = me.role !== 'admin';
+    if (me.session) {
+      deviceIdle();
+      if (!me.session.asked) askDevice();
+    }
     for (const el of document.querySelectorAll('.tags-hint')) {
       el.textContent = me.role === 'admin' ? 'New tag names are created automatically.' : 'Use existing tags. Ask an admin to create new ones.';
     }

@@ -1,6 +1,7 @@
-import { currentBridge, currentMember } from './auth.js';
+import { authConfigured, currentBridge, currentMemberAuth } from './auth.js';
+import { checkSession, clearCookie, sessionInfo, setTrust } from './session.js';
 import { SourceError } from './sources.js';
-import { HttpError, isAdmin, json, now, setLike } from './http.js';
+import { HttpError, body, isAdmin, json, now, setLike } from './http.js';
 import {
   addBeatVersion, archiveBeat, archiveBeatVersion, beatDetail, beatStream, beatVersionStream, checkLink, createBeat, getBeat, getBeatVersion,
   listBeats, setBeatTags, updateBeat, updateBeatVersion,
@@ -18,10 +19,11 @@ import { createTag, deleteTag, listTags, renameTag, tagItems } from './tags.js';
 import {
   addComment, appleMusicSearch, archiveProject, createProject, deleteComment, listProjects, setCategories, setOrder, updateProject,
 } from './library.js';
-import { connectLive, deleteMessage, isGvng, listMessages, postMessage, setName } from './gvng.js';
+import { connectLive, deleteMessage, isGvng, listMessages, postMessage, setBusy, setName, voiceAudio, voicePlayed } from './gvng.js';
 import { octo } from './octo.js';
 import {
-  addBeat as bridgeBeat, addDelivery, answerRequest, getStudioRequest, heartbeat, postStudioRequest, studioOverview, updateOutbox, upsertSession,
+  addBeat as bridgeBeat, addDelivery, answerRequest, confirmSend, getStudioRequest, heartbeat, postStudioRequest, sendReview, studioOverview, updateOutbox,
+  upsertSession,
 } from './studio.js';
 
 export { GvngRoom } from './gvng-room.js';
@@ -29,19 +31,21 @@ export { GvngRoom } from './gvng-room.js';
 const PUBLIC_ASSET_PREFIX = '/p/';
 const ID = '([0-9a-f-]{32,36})';
 
-async function apiMe(env, member) {
+async function apiMe(env, member, session) {
   const t = now();
   await env.DB.prepare(
     'INSERT INTO members (email, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET last_seen = excluded.last_seen',
   )
     .bind(member, t, t)
     .run();
-  const row = await env.DB.prepare('SELECT email, name FROM members WHERE email = ?').bind(member).first();
+  const row = await env.DB.prepare('SELECT email, name, busy_until FROM members WHERE email = ?').bind(member).first();
   return json({
     email: row.email,
     name: row.name || row.email.split('@')[0],
     role: isAdmin(env, member) ? 'admin' : 'member',
     gvng: isGvng(env, member),
+    session: sessionInfo(session),
+    busy: Boolean(row.busy_until && row.busy_until > t),
     songStatuses: SONG_STATUSES,
     versionKinds: VERSION_KINDS,
   });
@@ -73,7 +77,7 @@ function asset(env, request, path) {
   return env.ASSETS.fetch(new Request(url.toString(), request));
 }
 
-async function route(request, env) {
+async function route(request, env, ctx = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -110,18 +114,35 @@ async function route(request, env) {
     throw new HttpError(404, 'Unknown bridge route.');
   }
 
+  // Log out: end this device session and the Access login (everywhere).
+  if (path === '/api/logout' && method === 'GET') return logout(env);
+
   // Everything else is for invited GVNG members only.
-  const member = await currentMember(request, env);
-  if (!member) {
+  const auth = await currentMemberAuth(request, env);
+  if (!auth) {
     if (path.startsWith('/api/')) throw new HttpError(401, 'Sign in required.');
     return new Response('Sign in required. Ask 65 for an invite.', {
       status: 401,
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });
   }
+  const member = auth.email;
+  // Device session: shared computers time out, trusted ones last 30 days.
+  const sess = await checkSession(request, env, auth);
+  if (sess.relogin) {
+    if (path.startsWith('/api/')) throw new HttpError(401, 'Session ended. Sign in again.');
+    return logout(env);
+  }
+  ctx.cookie = sess.setCookie || null;
 
-  if (path === '/api/me' && method === 'GET') return apiMe(env, member);
+  if (path === '/api/me' && method === 'GET') return apiMe(env, member, sess.session);
   if (path === '/api/me' && method === 'PATCH') return setName(request, env, member);
+  if (path === '/api/session' && method === 'POST') {
+    const input = await body(request, 1024);
+    const next = await setTrust(env, sess.session, input.trusted === true);
+    ctx.cookie = next.setCookie;
+    return json({ session: sessionInfo(next.session) });
+  }
 
   // GVNG
   if (path === '/api/gvng/live' && method === 'GET') return connectLive(request, env, member);
@@ -129,6 +150,10 @@ async function route(request, env) {
   if (path === '/api/gvng/messages' && method === 'POST') return postMessage(request, env, member);
   m = path.match(new RegExp(`^/api/gvng/messages/${ID}$`));
   if (m && method === 'DELETE') return deleteMessage(env, member, m[1]);
+  m = path.match(new RegExp(`^/api/gvng/voice/${ID}/(audio|played)$`));
+  if (m && m[2] === 'audio' && method === 'GET') return voiceAudio(env, member, m[1]);
+  if (m && m[2] === 'played' && method === 'POST') return voicePlayed(env, member, m[1]);
+  if (path === '/api/gvng/busy' && method === 'POST') return setBusy(request, env, member);
   if (path === '/api/octo' && method === 'POST') return octo(request, env, member);
 
   // STUDIO (read side of the bridge)
@@ -136,6 +161,9 @@ async function route(request, env) {
   if (path === '/api/studio/requests' && method === 'POST') return postStudioRequest(request, env, member);
   m = path.match(new RegExp(`^/api/studio/requests/${ID}$`));
   if (m && method === 'GET') return getStudioRequest(env, member, m[1]);
+  m = path.match(new RegExp(`^/api/studio/sessions/${ID}/send$`));
+  if (m && method === 'GET') return sendReview(env, member, m[1]);
+  if (m && method === 'POST') return confirmSend(request, env, member, m[1], origin);
   m = path.match(new RegExp(`^/api/outbox/${ID}$`));
   if (m && method === 'PATCH') return updateOutbox(request, env, member, m[1]);
   if (path === '/api/links/check' && method === 'POST') return checkLink(request);
@@ -269,12 +297,27 @@ async function route(request, env) {
   return env.ASSETS.fetch(request);
 }
 
+function logout(env) {
+  const headers = new Headers({ 'set-cookie': clearCookie(), 'cache-control': 'no-store' });
+  if (authConfigured(env)) {
+    // The Access logout ends the login on every app, so a new email code is needed.
+    headers.set('location', '/cdn-cgi/access/logout');
+    return new Response(null, { status: 302, headers });
+  }
+  headers.set('content-type', 'text/plain; charset=utf-8');
+  return new Response('Signed out (local development).', { status: 200, headers });
+}
+
 export default {
   async fetch(request, env) {
+    const ctx = {};
     try {
-      const res = await route(request, env);
+      const res = await route(request, env, ctx);
       // A WebSocket upgrade (101) can't be re-wrapped.
-      return res.status === 101 ? res : securityHeaders(res);
+      if (res.status === 101) return res;
+      const out = securityHeaders(res);
+      if (ctx.cookie) out.headers.append('set-cookie', ctx.cookie);
+      return out;
     } catch (err) {
       const status = err instanceof HttpError || err instanceof SourceError ? err.status : 500;
       if (status === 500) console.error(err);

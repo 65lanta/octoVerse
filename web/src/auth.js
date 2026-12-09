@@ -102,15 +102,18 @@ export async function currentBridge(request, env, fetchImpl = fetch) {
   return null;
 }
 
-// Returns the member's email, or null when the request is not authenticated.
-export async function currentMember(request, env) {
+// Returns { email, iat } for a signed-in member, or null. iat is when Access
+// issued its token (null in local development).
+export async function currentMemberAuth(request, env) {
   const team = (env.ACCESS_TEAM_DOMAIN || '').replace(/\/+$/, '');
   const aud = env.ACCESS_AUD || '';
   if (team && aud) {
     const token = readToken(request);
     if (!token) return null;
     try {
-      return await verifyAccessJwt(token, { team, aud });
+      const payload = await accessPayload(token, { team, aud });
+      if (!payload || !payload.email) return null;
+      return { email: String(payload.email).toLowerCase(), iat: typeof payload.iat === 'number' ? payload.iat : typeof payload.nbf === 'number' ? payload.nbf : 0 };
     } catch {
       return null;
     }
@@ -118,9 +121,16 @@ export async function currentMember(request, env) {
   // Local development only: wrangler dev on localhost with DEV_USER_EMAIL set.
   const host = new URL(request.url).hostname;
   if (env.DEV_USER_EMAIL && (host === 'localhost' || host === '127.0.0.1')) {
-    return String(env.DEV_USER_EMAIL).toLowerCase();
+    const at = env.DEV_LOGIN_AT ? Date.parse(env.DEV_LOGIN_AT) / 1000 : null;
+    return { email: String(env.DEV_USER_EMAIL).toLowerCase(), iat: at };
   }
   return null;
+}
+
+// Returns the member's email, or null when the request is not authenticated.
+export async function currentMember(request, env) {
+  const auth = await currentMemberAuth(request, env);
+  return auth ? auth.email : null;
 }
 
 export function authConfigured(env) {

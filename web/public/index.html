@@ -35,6 +35,7 @@
     <button id="people-backups" class="btn" type="button" hidden>BACKUPS</button>
     <button id="add-item" class="btn btn-primary" type="button">+ ADD</button>
     <button id="me" class="me" type="button"></button>
+    <a id="logout" class="btn btn-small logout" href="/api/logout" title="Sign out of octoVerse on this computer">LOG OUT</a>
   </header>
 
   <nav id="tags" class="tags" aria-label="Filter"></nav>
@@ -72,6 +73,13 @@
         <ul id="gv-online" class="gv-online"></ul>
         <button id="boop" class="boop" type="button" aria-label="Boop: hold to talk"><span>BOOP</span><small>hold to talk</small></button>
         <p id="boop-status" class="hint boop-status"></p>
+        <div class="boop-plays" role="group" aria-label="How many times each person can play your boop">
+          <span class="hint">they can play it</span>
+          <button type="button" data-plays="1" aria-pressed="false">ONCE</button>
+          <button type="button" data-plays="2" aria-pressed="false">TWICE</button>
+          <button type="button" data-plays="forever" aria-pressed="true">FOREVER</button>
+        </div>
+        <button id="gv-busy" class="btn btn-small gv-busy" type="button" aria-pressed="false" title="While you're in session, boops to you are muted and wait in the chat as voice notes">IN SESSION: OFF</button>
       </section>
       <section class="gv-card">
         <div class="gv-bar"><span>octo://<span id="octo-who"></span></span><span class="gv-live" data-state="live">ready</span></div>

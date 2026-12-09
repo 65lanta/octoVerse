@@ -18,7 +18,7 @@ function d1(db) {
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); return []; } };
 }
 
-const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql', '0004_library_parity.sql', '0005_gvng.sql', '0006_people_parity.sql', '0007_beat_versions.sql', '0008_studio_bridge.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql', '0004_library_parity.sql', '0005_gvng.sql', '0006_people_parity.sql', '0007_beat_versions.sql', '0008_studio_bridge.sql', '0009_send_review_voice_notes.sql'];
 
 function makeEnv(email = 'obi@octogvng.test') {
   const db = new DatabaseSync(':memory:');
@@ -154,8 +154,9 @@ test('session, delivery into MUSIC, notice draft, chat message, idempotent', asy
   assert.deepEqual(s.deliveries.map((d) => d.label), ['Master 1']);
 
   // Notices: drafts only, admin only, addressed to the artist from PEOPLE.
-  assert.equal(st.outbox.length, 2);
-  const notice = st.outbox.find((o) => o.kind === 'master');
+  // The session's master goes out through the session review instead.
+  assert.equal(st.outbox.length, 1);
+  const notice = st.outbox.find((o) => o.kind === 'mix');
   assert.equal(notice.personId, '11111111-1111-4111-8111-111111111111');
   assert.match(notice.body, /\{link\}/);
   const guest = makeEnv('guest@x.test');
@@ -164,7 +165,7 @@ test('session, delivery into MUSIC, notice draft, chat message, idempotent', asy
   assert.equal((await call(guest, `/api/outbox/${notice.id}`, { method: 'PATCH', body: { status: 'sent' } })).status, 403);
   res = await call(env, `/api/outbox/${notice.id}`, { method: 'PATCH', body: { status: 'sent', subject: 'Night Drive master' } });
   assert.equal(res.status, 200);
-  assert.equal((await (await call(env, '/api/studio')).json()).outbox.length, 1);
+  assert.equal((await (await call(env, '/api/studio')).json()).outbox.length, 0);
 
   // The GVNG chat got a studio message (OctoGVNG only).
   const msgs = env.db.prepare('SELECT member, audience, body FROM messages').all();

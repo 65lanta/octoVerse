@@ -7,7 +7,7 @@
 //   POST /api/bridge/beats              a preserved beat -> BEATS
 //   POST /api/bridge/requests/:id/answer
 // Members read it at /api/studio. Audio stays in pCloud: only links travel.
-import { HttpError, ID_RE, body, isAdmin, json, now, number, oneOf, text } from './http.js';
+import { HttpError, ID_RE, body, isAdmin, json, now, number, oneOf, parseList, randomToken, text } from './http.js';
 import { normalizeSource, probeSource } from './sources.js';
 import { createBeat } from './beats.js';
 import { broadcast, insertMessage } from './gvng.js';
@@ -241,7 +241,8 @@ export async function addDelivery(request, env, bridge) {
     ? await env.DB.prepare("SELECT id, name FROM people WHERE status = 'active' AND name = ? COLLATE NOCASE LIMIT 1").bind(song.artist).first()
     : null;
   const notice = deliveryNotice(song, kind, version.label);
-  stmts.push(
+  // Deliveries from a session are sent together from the session review.
+  if (!session) stmts.push(
     env.DB.prepare(
       `INSERT INTO outbox (id, delivery_id, person_id, recipient, subject, body, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
@@ -326,6 +327,7 @@ export async function studioOverview(env, member) {
       notes: s.notes,
       startedAt: s.started_at,
       endedAt: s.ended_at,
+      sentAt: s.sent_at ?? null,
       beats: beats.filter((b) => b.session_id === s.id).map((b) => ({ title: b.title, beatId: b.beat_id, action: b.action })),
       deliveries: deliveries
         .filter((d) => d.session_id === s.id)
@@ -403,4 +405,137 @@ export async function updateOutbox(request, env, member, id) {
     .bind(personId, input.recipient === undefined ? row.recipient : text(input.recipient, 120), subject, bodyText, status, now(), member, id)
     .run();
   return json({ ok: true, status });
+}
+
+// ---------- after a session: review, then send ----------
+//
+// Step 1 (GET): octoVerse prepares what goes out — the session's delivered
+// files and everyone on it (artist, producer, engineer, matched in PEOPLE)
+// with one message. Nothing is sent.
+// Step 2 (POST): Antonio unchecks what should not go out and confirms. Each
+// recipient gets their own tracked links; the messages come back ready to
+// send by mail or WhatsApp (octoVerse has no mail server of its own).
+
+const NAME_SPLIT = /\s*(?:,|&|\+|\/|\bx\b|\band\b|\bfeat\.?|\bft\.?)\s*/i;
+const MAX_RECIPIENTS = 30;
+
+async function sessionForSend(env, member, id) {
+  if (!isAdmin(env, member)) throw new HttpError(403, 'Admins only.');
+  const s = await env.DB.prepare('SELECT * FROM studio_sessions WHERE id = ?').bind(id).first();
+  if (!s) throw new HttpError(404, 'Session not found.');
+  return s;
+}
+
+async function sessionFiles(env, sessionId) {
+  const { results } = await env.DB.prepare(
+    `SELECT d.version_id, d.kind, d.delivered_at, v.label, so.id AS song_id, so.title AS song_title
+     FROM studio_deliveries d
+     JOIN versions v ON v.id = d.version_id AND v.archived_at IS NULL
+     JOIN songs so ON so.id = d.song_id
+     WHERE d.session_id = ? ORDER BY d.delivered_at`,
+  ).bind(sessionId).all();
+  return results.map((d) => ({ versionId: d.version_id, kind: d.kind, label: d.label, songId: d.song_id, song: d.song_title, at: d.delivered_at }));
+}
+
+function contactOf(p) {
+  const emails = parseList(p.emails);
+  const phones = parseList(p.phones);
+  return { email: emails[0] || null, phone: phones[0] || null };
+}
+
+function sendTemplate(s, files) {
+  const song = s.song_title || (files[0] && files[0].song) || 'the record';
+  return {
+    subject: `${song}${s.artist ? ` — ${s.artist}` : ''}: files from the session`,
+    body: `Hey {name},\n\nHere is what we did on "${song}":\n\n{links}\n\nLet me know what you think.\n\nOctoGVNG`,
+  };
+}
+
+export async function sendReview(env, member, id) {
+  const s = await sessionForSend(env, member, id);
+  const files = await sessionFiles(env, id);
+  const recipients = [];
+  const seen = new Set();
+  for (const [role, value] of [['artist', s.artist], ['producer', s.producer], ['engineer', s.engineer]]) {
+    for (const name of String(value || '').split(NAME_SPLIT).map((x) => x.trim()).filter(Boolean)) {
+      const p = await env.DB.prepare("SELECT id, name, emails, phones FROM people WHERE status = 'active' AND name = ? COLLATE NOCASE LIMIT 1")
+        .bind(name)
+        .first();
+      const key = p ? p.id : name.toLowerCase();
+      if (seen.has(key)) {
+        recipients.find((r) => (r.personId || r.name.toLowerCase()) === key).roles.push(role);
+        continue;
+      }
+      seen.add(key);
+      const c = p ? contactOf(p) : { email: null, phone: null };
+      recipients.push({ personId: p ? p.id : null, name: p ? p.name : name, roles: [role], ...c, inPeople: Boolean(p), checked: Boolean(c.email || c.phone) });
+    }
+  }
+  const { results: sent } = await env.DB.prepare(
+    "SELECT recipient, channel, updated_at FROM outbox WHERE session_id = ? AND status = 'sent' ORDER BY updated_at",
+  ).bind(id).all();
+  return json({
+    session: { id: s.id, artist: s.artist, song: s.song_title, sentAt: s.sent_at, sentBy: s.sent_by },
+    files: files.map((f) => ({ ...f, checked: true })),
+    recipients,
+    ...sendTemplate(s, files),
+    sent: sent.map((o) => ({ recipient: o.recipient, channel: o.channel, at: o.updated_at })),
+  });
+}
+
+const firstName = (n) => String(n).trim().split(/\s+/)[0];
+
+export async function confirmSend(request, env, member, id, origin) {
+  const s = await sessionForSend(env, member, id);
+  const input = await body(request, 64 * 1024);
+  const files = await sessionFiles(env, id);
+  const wanted = Array.isArray(input.versionIds) ? input.versionIds : [];
+  const chosen = files.filter((f) => wanted.includes(f.versionId));
+  if (!chosen.length) throw new HttpError(400, 'Pick at least one file.');
+  const list = Array.isArray(input.recipients) ? input.recipients.slice(0, MAX_RECIPIENTS + 1) : [];
+  if (!list.length) throw new HttpError(400, 'Pick at least one person.');
+  if (list.length > MAX_RECIPIENTS) throw new HttpError(400, `At most ${MAX_RECIPIENTS} people at once.`);
+  const subject = text(input.subject, 300);
+  const template = text(input.body, 5000);
+  if (!subject || !template) throw new HttpError(400, 'Subject and text are required.');
+  const allowDownload = input.allowDownload ? 1 : 0;
+  const t = now();
+  const stmts = [];
+  const messages = [];
+  for (const r of list) {
+    let person = null;
+    if (r && r.personId) {
+      if (typeof r.personId !== 'string' || !ID_RE.test(r.personId)) throw new HttpError(400, 'Unknown person.');
+      person = await env.DB.prepare("SELECT id, name, emails, phones FROM people WHERE id = ? AND status = 'active'").bind(r.personId).first();
+      if (!person) throw new HttpError(400, 'Unknown person.');
+    }
+    const name = person ? person.name : text(r && r.name, 120);
+    if (!name) throw new HttpError(400, 'Every recipient needs a name.');
+    const contact = person ? contactOf(person) : { email: null, phone: null };
+    const channel = oneOf(r.channel, ['email', 'whatsapp', 'copy'], contact.email ? 'email' : contact.phone ? 'whatsapp' : 'copy');
+    const links = [];
+    for (const f of chosen) {
+      const token = randomToken();
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO sends (id, token, beat_id, beat_version_id, version_id, person_id, recipient, note, allow_download, sent_by, created_at)
+           VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(crypto.randomUUID(), token, f.versionId, person ? person.id : null, name, subject, allowDownload, member, t),
+      );
+      links.push({ label: `${f.song} — ${f.label}`, link: `${origin}/b/${token}` });
+    }
+    const linkText = links.map((l) => `${l.label}\n${l.link}`).join('\n\n');
+    let text_ = template.replace(/\{name\}/g, firstName(name));
+    text_ = text_.includes('{links}') ? text_.replace('{links}', linkText) : `${text_}\n\n${linkText}`;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO outbox (id, delivery_id, person_id, recipient, subject, body, status, created_at, updated_at, handled_by, session_id, channel, links)
+         VALUES (?, NULL, ?, ?, ?, ?, 'sent', ?, ?, ?, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), person ? person.id : null, name, subject, text_, t, t, member, id, channel, JSON.stringify(links)),
+    );
+    messages.push({ name, email: contact.email, phone: contact.phone, channel, subject, body: text_ });
+  }
+  stmts.push(env.DB.prepare('UPDATE studio_sessions SET sent_at = ?, sent_by = ?, updated_at = ? WHERE id = ?').bind(t, member, t, id));
+  await env.DB.batch(stmts);
+  return json({ messages, sentAt: t }, 201);
 }
