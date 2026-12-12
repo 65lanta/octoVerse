@@ -110,6 +110,7 @@ when 65's local app sends to it.
 | Safe in public studios if I forget to log out | ✅ after the email code octoVerse asks **Shared / studio** or **My computer**. Shared: signed out after 1 h idle (open page included), 12 h at most, and when the browser closes; the sign-out ends the Access login, so a new code is needed |
 | Stay signed in on my own computer | ✅ My computer: 30 days (Access itself must allow that long, see README) |
 | LOG OUT button | ✅ top right, on every screen |
+| Device management (2026-12-12) | ✅ DEVICES (top right): where you're signed in (browser, OS, city, shared / my computer, last active). SIGN OUT a device remotely — it's refused on its next request and kicked off live GVNG at once — or SIGN OUT EVERYWHERE ELSE. Admins see and sign out everyone's devices |
 
 ## pCloud (2026-12-12)
 

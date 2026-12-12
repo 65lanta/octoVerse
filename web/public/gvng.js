@@ -108,6 +108,8 @@ function gvOnMessage(raw) {
   } else if (msg.type === 'boop') {
     gvAdd(msg.message);
     gvHearBoop(msg);
+  } else if (msg.type === 'signed-out') {
+    location.href = '/api/logout';
   } else if (msg.type === 'error') {
     toast(msg.message);
   }
@@ -507,7 +509,8 @@ function openNameDialog() {
         const s = await setDevice(!state.me.session.trusted);
         btn.previousSibling.textContent = deviceText(s);
         btn.textContent = s.trusted ? 'MAKE IT SHARED' : 'THIS IS MY COMPUTER';
-      } }, state.me.session.trusted ? 'MAKE IT SHARED' : 'THIS IS MY COMPUTER')) : null,
+      } }, state.me.session.trusted ? 'MAKE IT SHARED' : 'THIS IS MY COMPUTER'),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => openDevices() }, 'DEVICES…')) : null,
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'CANCEL'),
       h('button', { class: 'btn btn-primary', type: 'submit' }, 'SAVE')),

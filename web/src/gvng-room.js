@@ -33,6 +33,7 @@ export class GvngRoom {
         email: request.headers.get('x-member'),
         name: request.headers.get('x-name'),
         gvng: request.headers.get('x-gvng') === '1',
+        device: request.headers.get('x-device') || null,
         busyUntil: Date.parse(request.headers.get('x-busy-until') || '') || 0,
         playing: null,
         at: Date.now(),
@@ -52,6 +53,22 @@ export class GvngRoom {
       for (const ws of this.sockets()) {
         const a = ws.deserializeAttachment();
         if (a && a.email === email) ws.serializeAttachment({ ...a, busyUntil });
+      }
+      this.pushPresence();
+      return new Response('ok');
+    }
+    if (url.pathname === '/kick' && request.method === 'POST') {
+      const { devices } = await request.json();
+      const gone = new Set(Array.isArray(devices) ? devices : []);
+      for (const ws of this.sockets()) {
+        const a = ws.deserializeAttachment();
+        if (!a || !gone.has(a.device)) continue;
+        try {
+          ws.send(JSON.stringify({ type: 'signed-out' }));
+          ws.close(4001, 'signed out');
+        } catch {
+          /* already closed */
+        }
       }
       this.pushPresence();
       return new Response('ok');

@@ -172,13 +172,14 @@ export async function onlineNow(env) {
 // WebSocket upgrade: the Worker has already checked the Access login, so the
 // room trusts the identity headers it sets here (the room is not reachable
 // from outside the Worker).
-export async function connectLive(request, env, member) {
+export async function connectLive(request, env, member, device = null) {
   if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') throw new HttpError(426, 'Expected a WebSocket.');
   const stub = room(env);
   if (!stub) throw new HttpError(503, 'Live GVNG is not available.');
   const row = await env.DB.prepare('SELECT name, busy_until FROM members WHERE email = ?').bind(member).first();
   const headers = new Headers({ upgrade: 'websocket' });
   headers.set('x-member', member);
+  if (device) headers.set('x-device', device);
   headers.set('x-busy-until', row && row.busy_until ? row.busy_until : '');
   headers.set('x-name', displayName(member, row && row.name));
   headers.set('x-gvng', isGvng(env, member) ? '1' : '0');
@@ -258,4 +259,15 @@ export async function setBusy(request, env, member) {
     }
   }
   return json({ busy: on, until });
+}
+
+// A device was signed out: close its live connections now.
+export async function kickDevices(env, ids) {
+  const stub = room(env);
+  if (!stub || !ids.length) return;
+  try {
+    await stub.fetch('https://gvng/kick', { method: 'POST', body: JSON.stringify({ devices: ids }) });
+  } catch (err) {
+    console.error('gvng kick', err);
+  }
 }

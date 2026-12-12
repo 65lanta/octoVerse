@@ -2097,6 +2097,49 @@ function askDevice() {
   modal.addEventListener('close', () => { if (!state.me.session.asked) setDevice(false).catch(() => {}); }, { once: true });
 }
 
+// Where I'm signed in, with remote sign-out (admins: everyone's devices).
+async function openDevices(all = false) {
+  let data;
+  try {
+    data = await api(`/api/devices${all ? '?all=1' : ''}`);
+  } catch (err) {
+    return toast(err.message);
+  }
+  const row = (d) => h('li', { class: d.current ? 'current' : '' },
+    h('div', { class: 'dev-main' },
+      h('b', {}, d.label || 'Browser'),
+      d.current ? h('span', { class: 'chip' }, 'this one') : null,
+      h('span', { class: 'chip' }, d.trusted ? 'my computer' : 'shared'),
+      all ? h('span', { class: 'sub' }, ` ${d.name}`) : null),
+    h('small', { class: 'sub' }, [d.place, `signed in ${ago(d.since)}`, `active ${ago(d.lastSeen)}`].filter(Boolean).join(' · ')),
+    d.current
+      ? h('a', { class: 'btn btn-small', href: '/api/logout' }, 'LOG OUT')
+      : h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+          if (!confirm(`Sign out ${d.label}${all ? ` (${d.name})` : ''}? It will need a new email code.`)) return;
+          try {
+            await api(`/api/devices/${d.id}`, { method: 'DELETE' });
+            toast('Signed out');
+            openDevices(all);
+          } catch (err) {
+            toast(err.message);
+          }
+        } }, 'SIGN OUT'));
+  const others = data.devices.filter((d) => !d.current && d.member === state.me.email);
+  openModal(h('div', { class: 'send-form devices' },
+    h('h2', {}, all ? 'EVERYONE’S DEVICES' : 'YOUR DEVICES'),
+    h('p', { class: 'hint' }, 'Where octoVerse is signed in right now. Forgot to log out at a studio? Sign that computer out from here.'),
+    h('ul', { class: 'sr-list' }, data.devices.length ? data.devices.map(row) : [h('li', { class: 'sub' }, 'No devices.')]),
+    h('div', { class: 'row-actions' },
+      isAdmin() ? h('button', { class: 'btn', type: 'button', onclick: () => openDevices(!all) }, all ? 'ONLY MINE' : 'EVERYONE') : null,
+      !all && others.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
+        if (!confirm(`Sign out your ${others.length} other device${others.length === 1 ? '' : 's'}?`)) return;
+        await api('/api/devices/others', { method: 'DELETE' });
+        toast('Signed out everywhere else');
+        openDevices(false);
+      } }, 'SIGN OUT EVERYWHERE ELSE') : null,
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => modal.close() }, 'DONE'))));
+}
+
 // On a shared computer, an open page left alone signs itself out too.
 let idleTimer = null;
 let lastActive = Date.now();
@@ -2121,6 +2164,7 @@ function deviceIdle() {
     $('#me').textContent = `${me.name}${me.role === 'admin' ? ' · admin' : me.gvng ? '' : ' · guest'}`;
     $('#me').title = `${me.email} — click to change your name`;
     $('#manage-tags').hidden = me.role !== 'admin';
+    $('#devices').addEventListener('click', () => openDevices());
     if (me.session) {
       deviceIdle();
       if (!me.session.asked) askDevice();

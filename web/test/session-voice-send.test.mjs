@@ -20,7 +20,7 @@ function d1(db) {
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); return []; } };
 }
 
-const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql', '0004_library_parity.sql', '0005_gvng.sql', '0006_people_parity.sql', '0007_beat_versions.sql', '0008_studio_bridge.sql', '0009_send_review_voice_notes.sql', '0010_pcloud.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_tags.sql', '0003_music_people.sql', '0004_library_parity.sql', '0005_gvng.sql', '0006_people_parity.sql', '0007_beat_versions.sql', '0008_studio_bridge.sql', '0009_send_review_voice_notes.sql', '0010_pcloud.sql', '0011_devices.sql'];
 
 function makeEnv(extra = {}) {
   const db = new DatabaseSync(':memory:');
@@ -50,7 +50,7 @@ const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
 test('session: fresh login gets a shared session, old login is sent to log out', async () => {
   const key = 'k'.repeat(32);
   const t0 = Date.parse('2026-12-09T10:00:00Z');
-  const req = (cookie) => new Request('https://verse.octogvng.com/', { headers: cookie ? { cookie } : {} });
+  const req = (cookie) => new Request('https://verse.octogvng.com/', { headers: { accept: 'text/html', ...(cookie ? { cookie } : {}) } });
   const env = { SESSION_KEY: key, ACCESS_TEAM_DOMAIN: 'x', ACCESS_AUD: 'y' };
 
   // Fresh Access login (token from 1 minute ago): new shared session, browser-session cookie.

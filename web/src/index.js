@@ -1,5 +1,6 @@
 import { authConfigured, currentBridge, currentMemberAuth } from './auth.js';
-import { checkSession, clearCookie, sessionInfo, setTrust } from './session.js';
+import { checkSession, clearCookie, cookieDevice, sessionInfo, setTrust } from './session.js';
+import { endDevice, endOnLogout, endOtherDevices, listDevices } from './devices.js';
 import { SourceError } from './sources.js';
 import { HttpError, body, isAdmin, json, now, setLike } from './http.js';
 import {
@@ -117,7 +118,10 @@ async function route(request, env, ctx = {}) {
   }
 
   // Log out: end this device session and the Access login (everywhere).
-  if (path === '/api/logout' && method === 'GET') return logout(env);
+  if (path === '/api/logout' && method === 'GET') {
+    await endOnLogout(env, await cookieDevice(request, env));
+    return logout(env);
+  }
 
   // Everything else is for invited GVNG members only.
   const auth = await currentMemberAuth(request, env);
@@ -139,6 +143,14 @@ async function route(request, env, ctx = {}) {
 
   if (path === '/api/me' && method === 'GET') return apiMe(env, member, sess.session);
   if (path === '/api/me' && method === 'PATCH') return setName(request, env, member);
+  // Devices: where I'm signed in; sign one out remotely.
+  if (path === '/api/devices' && method === 'GET') return listDevices(request, env, member, sess.session.d);
+  if (path === '/api/devices/others' && method === 'DELETE') return endOtherDevices(env, member, sess.session.d);
+  m = path.match(new RegExp(`^/api/devices/${ID}$`));
+  if (m && method === 'DELETE') {
+    if (m[1] === sess.session.d) throw new HttpError(400, 'Use LOG OUT for this device.');
+    return endDevice(env, member, m[1]);
+  }
   if (path === '/api/session' && method === 'POST') {
     const input = await body(request, 1024);
     const next = await setTrust(env, sess.session, input.trusted === true);
@@ -147,7 +159,7 @@ async function route(request, env, ctx = {}) {
   }
 
   // GVNG
-  if (path === '/api/gvng/live' && method === 'GET') return connectLive(request, env, member);
+  if (path === '/api/gvng/live' && method === 'GET') return connectLive(request, env, member, sess.session.d || null);
   if (path === '/api/gvng/messages' && method === 'GET') return listMessages(request, env, member);
   if (path === '/api/gvng/messages' && method === 'POST') return postMessage(request, env, member);
   m = path.match(new RegExp(`^/api/gvng/messages/${ID}$`));
