@@ -151,6 +151,10 @@ def main():
             ps = subprocess.run(["/bin/ps", "-axww", "-o", "command="], capture_output=True, text=True).stdout
             assert SECRET not in ps
 
+            # Manual links first (the web-made links are checked at the end).
+            status, _ = local(port, "POST", "/api/web-bridge/config", {"linkMode": "manual"})
+            assert status == 200
+
             # Session start -> PUT session (beat used, readiness), preserved beat waits for a link.
             start = {"sessionId": "session-test-1", "artist": "Raq Baby", "song": "Night Drive", "producer": "65lanta",
                      "engineer": "Obi", "startedAt": "2026-12-08T15:00:00Z", "beat": "Hellcat",
@@ -190,6 +194,18 @@ def main():
             assert dl["kind"] == "mix" and dl["label"] == "Mix 1" and dl["sessionExternalId"] == "session-test-1"
             assert dl["artist"] == "Raq Baby" and dl["song"] == "Night Drive" and dl["link"].endswith("MIX1")
             assert dl["filename"] == "Night Drive MIX 1.wav"
+
+            # Web mode: only the pCloud path travels, the web makes the link.
+            status, _ = local(port, "POST", "/api/web-bridge/config", {"linkMode": "web"})
+            assert status == 200
+            bounce2 = session_dir / "Bounced Files" / "Night Drive MASTER.wav"
+            bounce2.write_bytes(b"RIFFmaster")
+            status, out = local(port, "POST", "/api/session/deliver", {"sessionId": "session-test-1", "artist": "Raq Baby", "song": "Night Drive",
+                                "engineer": "Obi", "bounces": [{"id": "b2", "path": str(bounce2), "versionLabel": "Master 1", "lastModified": 2, "format": "wav"}]})
+            assert status == 200, out
+            dl2 = wait_for(lambda: [d for d in sent("POST", "/api/bridge/deliveries") if d["body"]["kind"] == "master"], "web-mode delivery")[0]["body"]
+            assert "link" not in dl2 and dl2["pcloudPath"].startswith("/OCTOVERSE/") and dl2["pcloudPath"].endswith(".wav"), dl2
+            assert str(home) not in dl2["pcloudPath"], "only the path inside pCloud travels"
 
             # Settings endpoints: same origin + JSON only; no other web address.
             status, _ = local(port, "POST", "/api/web-bridge/config", {"enabled": False}, {"Origin": "https://evil.example"})

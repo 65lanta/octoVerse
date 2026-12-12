@@ -24,8 +24,15 @@ later, in order. The studio app never waits on the web.
    - give the studio a name (what the GVNG sees),
    - paste the client id and secret, **Save**, then **Test connection** →
      "connected ✓".
-3. pCloud share links for deliveries — pick one:
-   - **automatic**: needs a pCloud token on this Mac, in the
+3. pCloud share links for deliveries and beats — pick one:
+   - **octoVerse web makes them** (default, recommended): an admin connects
+     pCloud once on verse.octogvng.com → STUDIO → PCLOUD (CONNECT PCLOUD,
+     pCloud's own login page). This Mac then only sends the file's path
+     inside pCloud Drive (e.g. `/MASTERS/Night Drive.wav`) and the site makes
+     the share link. No pCloud token on this Mac or on any studio computer.
+     If pCloud isn't connected on the site yet, items wait and retry; after
+     a few tries they show under *Refused by the web* with **Retry**.
+   - **this Mac makes them**: needs a pCloud token on this Mac, in the
      `PCLOUD_AUTH_TOKEN` environment variable the app already uses for
      pCloud API uploads (`PCLOUD_API_HOST=eapi.pcloud.com` for EU
      accounts). The token stays on this Mac; never send it to anyone.

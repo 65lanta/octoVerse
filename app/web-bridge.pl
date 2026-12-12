@@ -61,6 +61,13 @@ sub bridge_write_json {
 # ---------- configuration ----------
 
 # Environment wins over the settings file (for launch agents / tests).
+# How deliveries / beats get their pCloud share link:
+#   web    - the Mac sends the file's pCloud path; octoVerse web (pCloud
+#            connected there by an admin) makes the link. Default.
+#   auto   - this Mac makes it with its own PCLOUD_AUTH_TOKEN.
+#   manual - 65 pastes the link in the card.
+sub bridge_link_mode { my $m = shift // 'web'; return $m eq 'auto' || $m eq 'manual' ? $m : 'web'; }
+
 sub bridge_config {
   my $c = bridge_read_json(bridge_config_file(), {});
   my %cfg = (
@@ -69,7 +76,7 @@ sub bridge_config {
     clientId     => $ENV{OCTOVERSE_BRIDGE_CLIENT_ID} || $c->{clientId} || '',
     clientSecret => $ENV{OCTOVERSE_BRIDGE_CLIENT_SECRET} || $c->{clientSecret} || '',
     devKey       => $ENV{OCTOVERSE_BRIDGE_DEV_KEY} || '',
-    linkMode     => ($c->{linkMode} || 'manual') eq 'auto' ? 'auto' : 'manual',
+    linkMode     => bridge_link_mode($c->{linkMode}),
     studioName   => $c->{studioName} || '',
   );
   $cfg{enabled} = 1 if $ENV{OCTOVERSE_BRIDGE_ENABLED};
@@ -144,7 +151,7 @@ sub bridge_save_config {
     die "$k looks wrong\n" unless $v =~ /^[A-Za-z0-9._-]{8,200}$/;
     $c->{$k} = $v;
   }
-  $c->{linkMode} = $d->{linkMode} eq 'auto' ? 'auto' : 'manual' if defined $d->{linkMode};
+  $c->{linkMode} = bridge_link_mode($d->{linkMode}) if defined $d->{linkMode};
   if (defined $d->{studioName}) { my $n = $d->{studioName}; $n =~ s/[\x00-\x1f]//g; $c->{studioName} = substr($n, 0, 80); }
   if ($d->{forget}) { delete @$c{qw(clientId clientSecret)}; $c->{enabled} = JSON::PP::false; }
   bridge_write_json(bridge_config_file(), $c);
@@ -439,10 +446,20 @@ sub bridge_round {
     last if $sent >= 20;
     my $path = File::Spec->catfile(bridge_queue_dir(), $item->{file});
     if ($item->{needsLink}) {
-      next unless $cfg->{linkMode} eq 'auto' && ($item->{autoTries} || 0) < 3;
-      my ($link, $lerr) = bridge_pcloud_link($item->{local});
-      if ($link) { $item->{body}{link} = $link; $item->{needsLink} = JSON::PP::false; delete $item->{lastError}; }
-      else { $item->{autoTries}++; $item->{lastError} = "$lerr — paste the share link in settings"; bridge_write_json($path, $item); next; }
+      next if $cfg->{linkMode} eq 'manual' || ($item->{autoTries} || 0) >= 3;
+      if ($cfg->{linkMode} eq 'web') {
+        # Only the path inside pCloud travels; the web makes the share link.
+        if (my $p = bridge_pcloud_path(($item->{local} || {})->{path})) {
+          $item->{body}{pcloudPath} = $p; $item->{needsLink} = JSON::PP::false; delete $item->{lastError};
+        } else {
+          $item->{autoTries} = 3; $item->{lastError} = 'file is not inside pCloud Drive — paste the share link in settings';
+          bridge_write_json($path, $item); next;
+        }
+      } else {
+        my ($link, $lerr) = bridge_pcloud_link($item->{local});
+        if ($link) { $item->{body}{link} = $link; $item->{needsLink} = JSON::PP::false; delete $item->{lastError}; }
+        else { $item->{autoTries}++; $item->{lastError} = "$lerr — paste the share link in settings"; bridge_write_json($path, $item); next; }
+      }
     }
     my $method = $item->{type} eq 'session' ? 'PUT' : 'POST';
     my $route = $item->{type} eq 'session' ? $item->{path} : $item->{type} eq 'delivery' ? '/api/bridge/deliveries' : '/api/bridge/beats';
@@ -452,7 +469,8 @@ sub bridge_round {
     $item->{attempts}++;
     $item->{lastError} = $resp && $resp->{error} ? $resp->{error} : $c ? "HTTP $c" : ($e || 'network error');
     # Refused (bad input), or still failing after 5 rounds (e.g. a dead link): park it.
-    if (($c >= 400 && $c < 500 && $c != 401 && $c != 408 && $c != 429) || ($c && $item->{attempts} >= 5)) {
+    # 409 = pCloud not connected on the web yet: keep trying for a while.
+    if (($c >= 400 && $c < 500 && $c != 401 && $c != 408 && $c != 409 && $c != 429) || ($c && $item->{attempts} >= 5)) {
       make_path(bridge_failed_dir()) unless -d bridge_failed_dir();
       bridge_write_json(File::Spec->catfile(bridge_failed_dir(), $item->{file}), $item);
       unlink $path;
