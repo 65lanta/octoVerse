@@ -495,3 +495,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .gv-busy { width: 100%; margin-top: 4px; }
 .gv-busy[aria-pressed="true"] { background: #4a1d1d; border-color: #b33; color: #fff; }
 .gv-busy-chip { color: #e66; }
+
+/* pCloud card */
+.st-pcloud { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; }
+.st-pcloud h3 { margin-top: 0; }
+.st-pcloud-uri { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.st-pcloud-uri code { font-size: 11px; word-break: break-all; }
+.st-pcloud .row-actions { flex-wrap: wrap; }
+.st-pcloud [hidden] { display: none !important; }

@@ -11,6 +11,7 @@ import { HttpError, ID_RE, body, isAdmin, json, now, number, oneOf, parseList, r
 import { normalizeSource, probeSource } from './sources.js';
 import { createBeat } from './beats.js';
 import { broadcast, insertMessage } from './gvng.js';
+import { pcloudLink } from './pcloud.js';
 
 // Who the bridge's rows are "added by".
 export const STUDIO = 'studio@octoverse';
@@ -172,6 +173,14 @@ export async function upsertSession(request, env, bridge, externalId) {
   return json({ session: { id: row.id, externalId: ext, songId: row.song_id, beatId: row.beat_id, status: row.status } }, existing ? 200 : 201);
 }
 
+// The Mac sends a share link, or only the pCloud path and the web makes the
+// link itself (pCloud connected on the STUDIO page).
+async function sourceFrom(env, input) {
+  if (input.link || !input.pcloudPath) return normalizeSource(input.link);
+  input.link = await pcloudLink(env, input.pcloudPath);
+  return normalizeSource(input.link);
+}
+
 function deliveryNotice(song, kind, label) {
   const what = kind === 'master' ? 'the master' : kind === 'mix' ? 'a new mix' : 'a rough';
   return {
@@ -188,7 +197,7 @@ export async function addDelivery(request, env, bridge) {
 
   const kind = oneOf(input.kind, DELIVERY_KINDS, null);
   if (!kind) throw new HttpError(400, `kind: one of ${DELIVERY_KINDS.join(', ')}.`);
-  const source = normalizeSource(input.link);
+  const source = await sourceFrom(env, input);
   const session = typeof input.sessionExternalId === 'string'
     ? await env.DB.prepare('SELECT * FROM studio_sessions WHERE bridge = ? AND external_id = ?').bind(bridge, input.sessionExternalId.trim()).first()
     : null;
@@ -263,7 +272,7 @@ export async function addDelivery(request, env, bridge) {
 // A beat preserved into the pCloud BEAT-LIBRARY shows up in BEATS.
 export async function addBeat(request, env) {
   const input = await body(request);
-  const source = normalizeSource(input.link);
+  const source = await sourceFrom(env, input);
   const existing = await env.DB.prepare('SELECT id FROM beats WHERE source_url = ? AND archived_at IS NULL').bind(source.url).first();
   if (existing) return json({ beat: { id: existing.id }, duplicate: true });
   const res = await createBeat(

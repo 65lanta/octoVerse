@@ -110,3 +110,9 @@ when 65's local app sends to it.
 | Safe in public studios if I forget to log out | ✅ after the email code octoVerse asks **Shared / studio** or **My computer**. Shared: signed out after 1 h idle (open page included), 12 h at most, and when the browser closes; the sign-out ends the Access login, so a new code is needed |
 | Stay signed in on my own computer | ✅ My computer: 30 days (Access itself must allow that long, see README) |
 | LOG OUT button | ✅ top right, on every screen |
+
+## pCloud (2026-12-12)
+
+| Ask | Web |
+|---|---|
+| Share links without a pCloud token on the Mac or studio computers | ✅ STUDIO → PCLOUD (admins): save the pCloud app's client id + secret (encrypted, never shown again), CONNECT PCLOUD (pCloud's own OAuth login, code flow, one-time state). The site makes share links from a file's pCloud path; the studio Mac's default link mode sends only that path. TEST LINK checks a path |

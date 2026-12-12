@@ -335,7 +335,98 @@ function studioRender() {
   ob.hidden = !d.outbox;
   if (d.outbox) {
     ob.replaceChildren(
+      pcloudCard(),
       h('h3', {}, `DELIVERY NOTICES (${d.outbox.length})`),
       d.outbox.length ? h('ol', { class: 'st-list' }, d.outbox.map(outboxCard)) : h('p', { class: 'sub' }, 'No notices waiting.'));
   }
 }
+
+// ---------- pCloud (admins): connect once, then the web makes share links ----------
+
+const PCLOUD_RESULT = {
+  connected: 'pCloud connected',
+  failed: 'pCloud did not connect — check the client id / secret and the redirect URI',
+  expired: 'That pCloud login took too long — press CONNECT PCLOUD again',
+  refused: 'pCloud access was not allowed',
+};
+
+function pcloudCard() {
+  const box = h('section', { class: 'st-pcloud' }, h('h3', {}, 'PCLOUD'), h('p', { class: 'sub' }, 'Loading…'));
+  pcloudFill(box);
+  return box;
+}
+
+async function pcloudFill(box) {
+  let st;
+  try {
+    st = await api('/api/pcloud');
+  } catch (err) {
+    box.replaceChildren(h('h3', {}, 'PCLOUD'), h('p', { class: 'error' }, err.message));
+    return;
+  }
+  const status = st.connected
+    ? h('p', { class: 'st-ready ok' }, `Connected (${st.hostname === 'eapi.pcloud.com' ? 'EU' : 'US'}) by ${short(st.connectedBy)} ${ago(st.connectedAt)}. Share links are made here, from the file's pCloud path.`)
+    : st.appSaved
+      ? h('p', { class: 'st-ready bad' }, 'App saved, not connected yet. Press CONNECT PCLOUD and log into pCloud.')
+      : h('p', { class: 'sub' }, 'Not set up. Save the pCloud app’s client id and secret, then connect.');
+
+  const appForm = h('form', { class: 'send-form st-pcloud-app', hidden: st.appSaved },
+    h('input', { name: 'clientId', placeholder: 'Client ID', value: st.clientId || '', required: true, maxlength: '64', autocomplete: 'off', spellcheck: 'false' }),
+    h('input', { name: 'clientSecret', type: 'password', placeholder: 'Client secret', required: true, maxlength: '128', autocomplete: 'new-password', spellcheck: 'false' }),
+    h('p', { class: 'hint small' }, 'Paste them straight from pCloud → My Apps. The secret is stored encrypted and never shown again.'),
+    h('div', { class: 'row-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'SAVE APP')),
+    h('p', { class: 'error' }));
+  appForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(appForm);
+    try {
+      await api('/api/pcloud/app', { method: 'PUT', body: { clientId: String(fd.get('clientId')).trim(), clientSecret: String(fd.get('clientSecret')).trim() } });
+      toast('pCloud app saved');
+      pcloudFill(box);
+    } catch (err) {
+      $('.error', appForm).textContent = err.message;
+    }
+  });
+
+  const testOut = h('p', { class: 'hint small' });
+  const testForm = h('form', { class: 'sr-add', hidden: !st.connected },
+    h('input', { name: 'path', placeholder: '/MASTERS/Song.wav', 'aria-label': 'pCloud path to test', autocomplete: 'off' }),
+    h('button', { class: 'btn btn-small', type: 'submit' }, 'TEST LINK'));
+  testForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    testOut.textContent = 'Asking pCloud…';
+    try {
+      const { link } = await api('/api/pcloud/test', { method: 'POST', body: { path: testForm.path.value } });
+      testOut.replaceChildren(h('a', { href: link, target: '_blank', rel: 'noopener' }, link));
+    } catch (err) {
+      testOut.textContent = err.message;
+    }
+  });
+
+  box.replaceChildren(
+    h('h3', {}, 'PCLOUD'),
+    status,
+    h('div', { class: 'st-pcloud-uri' },
+      h('small', { class: 'sub' }, 'Redirect URI for the pCloud app:'),
+      h('code', {}, st.redirectUri),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => copy(st.redirectUri) }, 'COPY')),
+    appForm,
+    h('div', { class: 'row-actions' },
+      st.appSaved ? h('a', { class: `btn btn-small${st.connected ? '' : ' btn-primary'}`, href: '/api/pcloud/connect' }, st.connected ? 'RECONNECT' : 'CONNECT PCLOUD') : null,
+      st.appSaved ? h('button', { class: 'btn btn-small', type: 'button', onclick: () => { appForm.hidden = !appForm.hidden; } }, 'CHANGE APP') : null,
+      st.connected ? h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+        if (!confirm('Disconnect pCloud? Share links already made keep working.')) return;
+        await api('/api/pcloud', { method: 'DELETE' });
+        pcloudFill(box);
+      } }, 'DISCONNECT') : null),
+    testForm,
+    testOut);
+}
+
+// Back from pCloud's login page.
+(function pcloudReturn() {
+  const p = new URLSearchParams(location.search).get('pcloud');
+  if (!p) return;
+  history.replaceState(null, '', `/${location.hash || '#studio'}`);
+  window.addEventListener('DOMContentLoaded', () => setTimeout(() => toast(PCLOUD_RESULT[p] || 'pCloud: something went wrong'), 800));
+})();

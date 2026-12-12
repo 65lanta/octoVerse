@@ -26,6 +26,8 @@ import {
   upsertSession,
 } from './studio.js';
 
+import { disconnectPcloud, finishConnect, pcloudStatus, savePcloudApp, startConnect, testPcloudLink } from './pcloud.js';
+
 export { GvngRoom } from './gvng-room.js';
 
 const PUBLIC_ASSET_PREFIX = '/p/';
@@ -161,6 +163,13 @@ async function route(request, env, ctx = {}) {
   if (path === '/api/studio/requests' && method === 'POST') return postStudioRequest(request, env, member);
   m = path.match(new RegExp(`^/api/studio/requests/${ID}$`));
   if (m && method === 'GET') return getStudioRequest(env, member, m[1]);
+  // pCloud (admins): app credentials, OAuth connect, test a link.
+  if (path === '/api/pcloud' && method === 'GET') return pcloudStatus(env, member, origin);
+  if (path === '/api/pcloud' && method === 'DELETE') return disconnectPcloud(env, member, { forgetApp: url.searchParams.get('app') === '1' });
+  if (path === '/api/pcloud/app' && method === 'PUT') return savePcloudApp(request, env, member);
+  if (path === '/api/pcloud/connect' && method === 'GET') return startConnect(env, member, origin);
+  if (path === '/api/pcloud/callback' && method === 'GET') return finishConnect(request, env, member);
+  if (path === '/api/pcloud/test' && method === 'POST') return testPcloudLink(request, env, member);
   m = path.match(new RegExp(`^/api/studio/sessions/${ID}/send$`));
   if (m && method === 'GET') return sendReview(env, member, m[1]);
   if (m && method === 'POST') return confirmSend(request, env, member, m[1], origin);
