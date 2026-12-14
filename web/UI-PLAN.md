@@ -1,6 +1,6 @@
 # octoVerse web — new UI (inspired by [untitled], branded OCTOGVNG)
 
-Status: phase 1 built 2026-12-14 (local, not live yet — waiting for Antonio / 65 OK).
+Status: phase 1 live 2026-12-14.
 
 ## What we take from [untitled]
 
