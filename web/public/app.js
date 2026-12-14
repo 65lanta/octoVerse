@@ -713,16 +713,27 @@ $('#new-tag-form').addEventListener('submit', async (e) => {
 
 const isSelected = (type, id) => Boolean(state.selected && state.selected.type === type && state.selected.id === id);
 
+// On a phone the detail panel is a full-screen sheet (HIG: a modal sheet
+// with a clear Done), not something you have to scroll down to find.
+const isPhone = () => window.matchMedia('(max-width: 900px)').matches;
+function openSheet() {
+  if (!isPhone()) return;
+  document.body.classList.add('sheet-open');
+  $('#side').scrollTop = 0;
+}
+function closeSheet() { document.body.classList.remove('sheet-open'); }
+
 function select(type, id, opts = {}) {
   state.selected = { type, id };
   renderList();
-  if (window.innerWidth < 900) $('#side').scrollIntoView({ behavior: 'smooth' });
+  openSheet();
   if (type === 'beat') return showBeat(id, opts);
   if (type === 'song') return showSong(id, opts);
   return showPerson(id);
 }
 
 function closeSide() {
+  closeSheet();
   state.selected = null;
   renderList();
   showActivity();
@@ -2292,3 +2303,13 @@ $('#avatar').addEventListener('click', (e) => {
 document.addEventListener('click', (e) => { if (!e.target.closest('.account')) closeAccountMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAccountMenu(); });
 $('#me').addEventListener('click', closeAccountMenu);
+
+// Sheet "Done" bar (phones). Inserted once, outside #side's content.
+(() => {
+  const bar = h('div', { class: 'sheet-bar' },
+    h('span', { class: 'sheet-grip', 'aria-hidden': 'true' }),
+    h('button', { type: 'button', class: 'sheet-done', onclick: () => closeSide() }, 'Done'));
+  $('#side').before(bar);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('sheet-open')) closeSide(); });
+  window.addEventListener('hashchange', closeSheet);
+})();
