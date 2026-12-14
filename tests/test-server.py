@@ -201,7 +201,7 @@ def main():
             assert portable["state"]["canonicalSessions"][0]["canonicalRecordId"] == "song-no-sleep"
             assert str(mapped_session) not in json.dumps(portable["state"])
             status, mapping = post_json(port, "/api/session/path-mappings", {"canonicalSessionId": "canonical-test", "canonicalRecordId": "song-no-sleep", "artist": "Raq Baby", "project": "Young N Turnt", "song": "No Sleep", "localSessionPath": str(mapped_session), "ptxPath": str(mapped_session / "No Sleep.ptx"), "machineLabel": "test-mac"})
-            assert status == 200 and mapping["localSessionPath"] == str(mapped_session)
+            assert status == 200 and mapping["localSessionPath"] == os.path.realpath(mapped_session)
             status, _, body = request(port, "/api/session/path-mappings")
             mappings = json.loads(body)
             assert mappings["mappings"][0]["canonicalSessionId"] == "canonical-test"
