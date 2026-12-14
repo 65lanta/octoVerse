@@ -146,6 +146,7 @@ const state = {
   queue: [],
   loggedPlay: new Set(),
   me: null,
+  layout: { beats: localStorage.getItem('ov.layout.beats') || 'grid', music: localStorage.getItem('ov.layout.music') || 'grid' },
 };
 
 const isAdmin = () => state.me && state.me.role === 'admin';
@@ -201,6 +202,8 @@ function setView(view) {
   state.view = view;
   document.body.className = `view-${view}${isAdmin() ? ' is-admin' : ''}`;
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', a.dataset.view === view ? 'page' : 'false');
+  $('#import-people').hidden = !(isAdmin() && view === 'people');
+  $('#people-backups').hidden = !(isAdmin() && view === 'people');
   if (view === 'gvng') {
     $('#bulk').hidden = true;
     gvngShow();
@@ -500,8 +503,92 @@ function renderHead() {
   );
 }
 
+// ---------- covers (OCTOGVNG generated artwork) ----------
+
+// Every beat / song gets its own cover: two colours from its name, the
+// OCTOGVNG mark on top. Same name → same cover, everywhere.
+function coverHue(seed) {
+  let x = 2166136261;
+  for (const c of String(seed || '')) x = Math.imul(x ^ c.charCodeAt(0), 16777619);
+  return Math.abs(x);
+}
+// Colours go in through the CSSOM (the CSP forbids inline style attributes).
+function paintCover(el, seed) {
+  const n = coverHue(seed);
+  const a = n % 360;
+  const b = (a + 40 + ((n >> 9) % 80)) % 360;
+  el.style.setProperty('--c1', `hsl(${a} 62% 46%)`);
+  el.style.setProperty('--c2', `hsl(${b} 70% 22%)`);
+  el.style.setProperty('--ca', `${(n >> 3) % 360}deg`);
+  return el;
+}
+const coverSeed = (item) => item.project || item.title || item.name || '';
+function coverEl(item, { size = '', label = '' } = {}) {
+  return paintCover(h('div', { class: `cover ${size}`, 'aria-hidden': label ? null : 'true' },
+    h('img', { src: '/p/octogvng-mark-white.png', alt: '', class: 'cover-mark' }),
+    label ? h('span', { class: 'cover-label' }, label) : null), coverSeed(item));
+}
+
+function setLayout(layout) {
+  state.layout[state.view] = layout;
+  localStorage.setItem(`ov.layout.${state.view}`, layout);
+  renderHead();
+  renderList();
+}
+
+function renderPageHead() {
+  const head = $('#page-head');
+  if (!head) return;
+  if (state.view === 'people') { head.replaceChildren(); return; }
+  const title = state.view === 'beats' ? 'Beats' : 'Music';
+  const n = visibleItems().length;
+  const total = itemsOfView().length;
+  const layout = state.layout[state.view];
+  const toggle = (val, label, icon) => h('button', {
+    type: 'button', class: 'seg', 'aria-pressed': layout === val ? 'true' : 'false', title: label, 'aria-label': label,
+    onclick: () => setLayout(val),
+  }, svg(icon));
+  head.replaceChildren(
+    h('div', {},
+      h('h1', { class: 'page-title' }, title),
+      h('p', { class: 'page-sub' }, n === total ? plural(total, state.view === 'beats' ? 'beat' : 'record') : `${n} of ${total}`)),
+    h('div', { class: 'segs', role: 'group', 'aria-label': 'Layout' },
+      toggle('grid', 'Covers', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+      toggle('list', 'List', 'M4 5h16v2H4zM4 11h16v2H4zM4 17h16v2H4z')),
+  );
+}
+
+function cardEl(item, type, sub, playEl) {
+  return h('li', { class: 'card', 'aria-current': isSelected(type, item.id) ? 'true' : 'false', onclick: () => select(type, item.id) },
+    h('div', { class: 'card-art' }, coverEl(item), playEl),
+    h('div', { class: 'card-title' }, item.title),
+    h('div', { class: 'card-sub' }, sub));
+}
+
+function beatCardEl(b) {
+  const sub = [producerNames(b, 'beat').join(', '), b.bpm ? `${b.bpm} BPM` : '', b.key || ''].filter(Boolean).join(' · ') || itemCategories(b, 'beat').classification;
+  return cardEl(b, 'beat', sub, playButton(b.title, `beat:${b.id}`, () => playBeat(b, visibleItems())));
+}
+
+function songCardEl(s) {
+  const v = s.latestVersion;
+  const sub = [s.artist, v ? v.label : 'no version yet'].filter(Boolean).join(' · ');
+  return cardEl(s, 'song', sub, v ? playButton(s.title, `version:${v.id}`, () => playSong(s, visibleItems())) : null);
+}
+
 function renderList() {
   if (!VIEWS[state.view]) return;
+  renderPageHead();
+  const grid = state.view !== 'people' && state.layout[state.view] === 'grid';
+  $('#list').classList.toggle('grid', grid);
+  $('.library').classList.toggle('as-grid', grid);
+  if (grid) {
+    const shownG = visibleItems();
+    $('#empty').hidden = itemsOfView().length > 0;
+    $('#list').replaceChildren(...shownG.map(state.view === 'beats' ? beatCardEl : songCardEl));
+    if (itemsOfView().length && !shownG.length) $('#list').append(h('li', { class: 'empty' }, 'Nothing matches. Clear the search or the shortcut on the left.'));
+    return;
+  }
   const items = itemsOfView();
   const shown = visibleItems();
   $('#empty').hidden = items.length > 0;
@@ -1108,6 +1195,7 @@ async function showBeat(id, { freshLink, openVersion } = {}) {
   const reopen = () => showBeat(id, { openVersion });
   const addAlt = addBeatVersionForm(beat, alternates.length);
   const info = h('div', {},
+    coverEl(beat, { size: 'cover-xl' }),
     h('h2', {}, beat.title),
     h('div', { class: 'meta' },
       producerNames(beat, 'beat').length ? h('span', {}, `prod. ${producerNames(beat, 'beat').join(', ')}`) : null,
@@ -1319,6 +1407,7 @@ async function showSong(id, { openVersion, freshLink } = {}) {
   const kinds = (state.me && state.me.versionKinds) || ['mix'];
   const addForm = addVersionForm(song, kinds);
   side.replaceChildren(...[
+    coverEl(song, { size: 'cover-xl' }),
     h('h2', {}, song.title),
     h('div', { class: 'meta' },
       song.artist ? h('span', {}, song.artist) : null,
@@ -1519,6 +1608,9 @@ function play(track, queue) {
   audio.src = track.stream;
   $('#pl-title').textContent = track.title;
   $('#pl-sub').textContent = track.sub;
+  const plCover = $('#pl-cover');
+  paintCover(plCover, track.item ? coverSeed(track.item) : track.title);
+  plCover.replaceChildren(h('img', { src: '/p/octogvng-mark-white.png', alt: '', class: 'cover-mark' }));
   for (const id of ['#pl-toggle', '#pl-seek', '#pl-download', '#pl-like', '#pl-note']) $(id).disabled = false;
   renderPlayerActions();
   audio.play().catch((err) => toast(`Cannot play: ${err.message}`));
@@ -2164,7 +2256,8 @@ function deviceIdle() {
     $('#me').textContent = `${me.name}${me.role === 'admin' ? ' · admin' : me.gvng ? '' : ' · guest'}`;
     $('#me').title = `${me.email} — click to change your name`;
     $('#manage-tags').hidden = me.role !== 'admin';
-    $('#devices').addEventListener('click', () => openDevices());
+    $('#devices').addEventListener('click', () => { closeAccountMenu(); openDevices(); });
+    $('#avatar').textContent = (me.name || me.email || '?').trim().charAt(0).toUpperCase();
     if (me.session) {
       deviceIdle();
       if (!me.session.asked) askDevice();
@@ -2183,3 +2276,19 @@ function deviceIdle() {
     refresh().catch(() => {});
   }, 60000);
 })();
+
+// ---------- account menu ----------
+
+function closeAccountMenu() {
+  $('#account-menu').hidden = true;
+  $('#avatar').setAttribute('aria-expanded', 'false');
+}
+$('#avatar').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('#account-menu').hidden;
+  $('#account-menu').hidden = !open;
+  $('#avatar').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.account')) closeAccountMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAccountMenu(); });
+$('#me').addEventListener('click', closeAccountMenu);

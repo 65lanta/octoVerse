@@ -15,10 +15,10 @@
 </head>
 <body class="view-beats">
   <header class="top">
-    <div class="brand">
+    <a class="brand" href="#beats" aria-label="octoVerse home">
       <img src="/p/octogvng-mark-white.png" alt="" class="brand-mark">
       <span class="brand-name">octoVerse</span>
-    </div>
+    </a>
     <nav class="views" aria-label="Sections">
       <a href="#beats" data-view="beats">BEATS</a>
       <a href="#gvng" data-view="gvng">GVNG <b id="gv-badge" class="badge" hidden></b></a>
@@ -34,9 +34,14 @@
     <button id="import-people" class="btn" type="button" hidden>IMPORT</button>
     <button id="people-backups" class="btn" type="button" hidden>BACKUPS</button>
     <button id="add-item" class="btn btn-primary" type="button">+ ADD</button>
-    <button id="me" class="me" type="button"></button>
-    <button id="devices" class="btn btn-small logout" type="button" title="Where you are signed in">DEVICES</button>
-    <a id="logout" class="btn btn-small logout" href="/api/logout" title="Sign out of octoVerse on this computer">LOG OUT</a>
+    <div class="account">
+      <button id="avatar" class="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" title="Account"></button>
+      <div id="account-menu" class="account-menu" hidden>
+        <button id="me" class="me" type="button"></button>
+        <button id="devices" class="menu-item" type="button" title="Where you are signed in">Devices</button>
+        <a id="logout" class="menu-item" href="/api/logout" title="Sign out of octoVerse on this computer">Log out</a>
+      </div>
+    </div>
   </header>
 
   <nav id="tags" class="tags" aria-label="Filter"></nav>
@@ -44,6 +49,7 @@
   <main class="layout">
     <aside id="shortcuts" class="shortcuts" aria-label="Library shortcuts"></aside>
     <section class="library" aria-label="Library">
+      <div id="page-head" class="page-head"></div>
       <div id="lib-head" class="lib-head"></div>
       <ol id="list" class="beats"></ol>
       <p id="empty" class="empty" hidden></p>
@@ -140,6 +146,7 @@
     <button id="pl-next" class="tp tp-step" type="button" aria-label="Next track" title="Next" disabled>
       <svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg>
     </button>
+    <div id="pl-cover" class="pl-cover cover" aria-hidden="true"></div>
     <div class="pl-info">
       <div id="pl-title" class="pl-title">Nothing playing</div>
       <div id="pl-sub" class="pl-sub">Pick a beat or a song</div>
