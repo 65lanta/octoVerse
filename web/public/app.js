@@ -32,8 +32,32 @@ function svg(path) {
 const PLAY_ICON = 'M7 4.5v15l12.5-7.5z';
 const PAUSE_ICON = 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z';
 
+// Cloudflare Access sessions end after a day. A page left open then gets its
+// calls redirected to the login host, which the browser reports only as
+// "Failed to fetch". Spot that and reload, so the sign-in page shows.
+async function signInExpired() {
+  try {
+    const res = await fetch('/api/me', { credentials: 'same-origin', redirect: 'manual' });
+    return res.type === 'opaqueredirect' || res.status === 401;
+  } catch {
+    return false;
+  }
+}
+
+async function safeFetch(path, init) {
+  try {
+    return await fetch(path, init);
+  } catch {
+    if (await signInExpired()) {
+      location.reload();
+      throw new Error('Your sign-in expired. Signing you in again…');
+    }
+    throw new Error('No connection to octoVerse. Try again in a moment.');
+  }
+}
+
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
+  const res = await safeFetch(path, {
     method: opts.method || 'GET',
     headers: opts.body ? { 'content-type': 'application/json' } : {},
     body: opts.body ? JSON.stringify(opts.body) : undefined,

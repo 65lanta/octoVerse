@@ -56,7 +56,7 @@ function gvSchedule() {
   const wait = Math.min(30000, 1000 * 2 ** gv.retry++);
   setTimeout(() => {
     // After a few failures the Access session may have expired: check it.
-    if (gv.retry > 3) api('/api/me').then(gvngConnect).catch(() => {});
+    if (gv.retry > 3) api('/api/me').then(gvngConnect, gvSchedule); // expired: api() reloads the page; no network: keep trying
     else gvngConnect();
   }, wait);
 }
@@ -365,7 +365,7 @@ function playBoopUrl(url, onEnd) {
 async function playVoiceNote(m, btn) {
   if (btn) btn.disabled = true;
   try {
-    const res = await fetch(`/api/gvng/voice/${m.id}/audio`, { credentials: 'same-origin' });
+    const res = await safeFetch(`/api/gvng/voice/${m.id}/audio`, { credentials: 'same-origin' });
     if (res.status === 401) return location.reload();
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
