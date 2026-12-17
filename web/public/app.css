@@ -713,3 +713,24 @@ body { -webkit-tap-highlight-color: transparent; }
   .seek:disabled { opacity: 0; }
   .tag-edit input { width: 150px; min-height: 40px; }
 }
+
+/* BEATS → IMPORT */
+.imp-dialog { width: min(820px, calc(100vw - 32px)); }
+.imp-links { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: var(--mono); font-size: 12px; resize: vertical; }
+.imp-link-actions { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.imp-drop { border: 1px dashed var(--line); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.imp-drop.over { border-color: var(--text); color: var(--text); }
+.imp-drop p { margin: 0 0 10px; }
+.imp-drop-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.imp-list { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow: auto; display: grid; gap: 6px; }
+.imp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 64px 84px; gap: 4px 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.imp-row input:not([type="checkbox"]) { min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.imp-row span.imp-title { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 2 / 5; }
+.imp-src { grid-column: 2 / 5; color: var(--faint); font-size: 11px; overflow-wrap: anywhere; }
+.imp-src b { font-weight: 600; color: var(--muted); }
+.imp-row.done { opacity: .7; }
+.imp-row.done .imp-src b { color: var(--heard); }
+.imp-row.bad .imp-src b { color: var(--danger); }
+.imp-row.working { border-color: var(--text); }
+.imp-dialog .error { white-space: pre-line; }
+@media (max-width: 700px) { .imp-row { grid-template-columns: auto minmax(0, 1fr) 56px 70px; } }

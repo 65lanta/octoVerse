@@ -228,6 +228,7 @@ function setView(view) {
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', a.dataset.view === view ? 'page' : 'false');
   $('#import-people').hidden = !(isAdmin() && view === 'people');
   $('#people-backups').hidden = !(isAdmin() && view === 'people');
+  $('#import-beats').hidden = view !== 'beats';
   if (view === 'gvng') {
     $('#bulk').hidden = true;
     gvngShow();

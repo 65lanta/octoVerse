@@ -18,7 +18,7 @@ const AUDIO_EXT = {
 };
 
 const DROPBOX_PAGE_HOSTS = new Set(['www.dropbox.com', 'dropbox.com']);
-const PCLOUD_LINK_HOSTS = new Map([
+export const PCLOUD_LINK_HOSTS = new Map([
   ['u.pcloud.link', 'api.pcloud.com'],
   ['e.pcloud.link', 'eapi.pcloud.com'],
   ['my.pcloud.com', 'api.pcloud.com'],
@@ -49,7 +49,7 @@ export function audioTypeFor(filename) {
   return AUDIO_EXT[ext] || null;
 }
 
-function lastSegment(pathname) {
+export function lastSegment(pathname) {
   const parts = pathname.split('/').filter(Boolean);
   if (!parts.length) return null;
   try {
@@ -85,7 +85,11 @@ export function normalizeSource(raw) {
       throw new SourceError('This pCloud link has no file code. Use "Share → Get link" on the file.');
     }
     const linkHost = host === 'e.pcloud.com' ? 'e.pcloud.link' : host === 'my.pcloud.com' ? 'u.pcloud.link' : host;
-    return { kind: 'pcloud', url: `https://${linkHost}/publink/show?code=${code}`, filename: null };
+    // A file inside a shared pCloud folder: the folder's code plus the file id.
+    const fileid = url.searchParams.get('fileid');
+    if (fileid !== null && !/^\d{1,20}$/.test(fileid)) throw new SourceError('Broken pCloud file id.');
+    const file = fileid ? `&fileid=${fileid}` : '';
+    return { kind: 'pcloud', url: `https://${linkHost}/publink/show?code=${code}${file}`, filename: null };
   }
 
   throw new SourceError('Only Dropbox and pCloud share links are supported.');
@@ -113,8 +117,10 @@ export async function resolveStream(source, fetchImpl = fetch) {
     const link = new URL(url);
     const api = PCLOUD_LINK_HOSTS.get(link.hostname);
     const code = link.searchParams.get('code');
+    const fileid = link.searchParams.get('fileid');
     if (!api || !code) throw new SourceError('Broken pCloud source.', 502);
-    const res = await fetchImpl(`https://${api}/getpublinkdownload?code=${encodeURIComponent(code)}`, {
+    const file = fileid && /^\d{1,20}$/.test(fileid) ? `&fileid=${fileid}` : '';
+    const res = await fetchImpl(`https://${api}/getpublinkdownload?code=${encodeURIComponent(code)}${file}`, {
       headers: { accept: 'application/json' },
     });
     let data = null;

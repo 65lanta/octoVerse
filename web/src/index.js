@@ -27,6 +27,7 @@ import {
   upsertSession,
 } from './studio.js';
 
+import { copyDropboxFolder, expandLinks, importStatus, uploadToPcloud } from './import.js';
 import { disconnectPcloud, finishConnect, pcloudStatus, savePcloudApp, startConnect, testPcloudLink } from './pcloud.js';
 
 export { GvngRoom } from './gvng-room.js';
@@ -191,6 +192,10 @@ async function route(request, env, ctx = {}) {
   if (path === '/api/activity' && method === 'GET') return activity(env);
 
   // BEATS
+  if (path === '/api/beats/import/status' && method === 'GET') return importStatus(env);
+  if (path === '/api/beats/import/expand' && method === 'POST') return expandLinks(request, env);
+  if (path === '/api/beats/import/dropbox-folder' && method === 'POST') return copyDropboxFolder(request, env, member);
+  if (path === '/api/beats/import/upload' && method === 'PUT') return uploadToPcloud(request, env, member);
   if (path === '/api/beats' && method === 'GET') return listBeats(env, member);
   if (path === '/api/beats' && method === 'POST') return createBeat(request, env, member);
   m = path.match(new RegExp(`^/api/beats/${ID}(/stream|/sends|/events|/tags|/like|/categories|/comments|/versions)?$`));

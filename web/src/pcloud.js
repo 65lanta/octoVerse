@@ -208,3 +208,56 @@ export async function testPcloudLink(request, env, member) {
   const input = await body(request, 2048);
   return json({ link: await pcloudLink(env, input.path) });
 }
+
+// ---------- calls made with the connection (beat import) ----------
+
+export async function pcloudConnection(env) {
+  const r = await row(env);
+  const token = await unseal(env, r?.token);
+  if (!token || !PCLOUD_HOSTS.includes(r?.hostname)) {
+    throw new HttpError(409, 'pCloud is not connected yet. An admin connects it once on STUDIO → PCLOUD.');
+  }
+  return { token, host: r.hostname };
+}
+
+// One pCloud API method; throws a readable error unless result is 0.
+export async function pcloudCall(conn, method, params = {}, init = {}, fetchImpl = fetch, host = conn.host) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) qs.set(k, String(v));
+  let data;
+  try {
+    const res = await fetchImpl(`https://${host}/${method}?${qs}`, {
+      ...init,
+      headers: { ...(init.headers || {}), authorization: `Bearer ${conn.token}` },
+    });
+    data = await res.json();
+  } catch (err) {
+    console.error('pcloud', method, err);
+    throw new HttpError(502, 'pCloud did not answer. Try again.');
+  }
+  if (!data || data.result !== 0) {
+    const why = data && data.error ? String(data.error).slice(0, 200) : 'unknown error';
+    const status = data && [2008].includes(data.result) ? 507 : data && [2002, 2005, 2009].includes(data.result) ? 404 : 502;
+    throw new HttpError(status, data && data.result === 2008 ? 'pCloud is full.' : `pCloud ${method}: ${why}`);
+  }
+  return data;
+}
+
+// Make each folder of an absolute path if missing; returns the last folder id.
+export async function ensureFolder(conn, path, fetchImpl = fetch) {
+  let folderid = 0;
+  for (const name of cleanPath(path).split('/').filter(Boolean)) {
+    const d = await pcloudCall(conn, 'createfolderifnotexists', { folderid, name }, {}, fetchImpl);
+    folderid = d.metadata.folderid;
+  }
+  return folderid;
+}
+
+export const linkFromCode = (conn, code) => `https://${conn.host === 'eapi.pcloud.com' ? 'e' : 'u'}.pcloud.link/publink/show?code=${encodeURIComponent(code)}`;
+
+export async function fileLink(conn, fileid, fetchImpl = fetch) {
+  const d = await pcloudCall(conn, 'getfilepublink', { fileid }, {}, fetchImpl);
+  if (typeof d.link === 'string' && /^https:\/\/[a-z]\.pcloud\.link\/publink\/show\?code=/.test(d.link)) return d.link;
+  if (typeof d.code === 'string') return linkFromCode(conn, d.code);
+  throw new HttpError(502, 'pCloud returned no link.');
+}

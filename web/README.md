@@ -26,6 +26,15 @@ played and downloaded each link it sends.
 - **Add a beat:** paste the share link of one audio file (Dropbox "Copy link",
   or pCloud "Share → Get link"). The server checks that the link answers with
   audio, then saves it.
+- **Import many beats (BEATS → IMPORT):** paste Dropbox / pCloud links, one
+  per line — single files or whole folders — and/or drop audio files and
+  folders from the computer (Finder, iCloud Drive, Dropbox folder…). pCloud
+  folder links are read with pCloud's public API; a Dropbox folder is copied
+  and unpacked into pCloud by pCloud itself; files from the computer are
+  streamed through the Worker straight into pCloud (≤ 100 MB each). Both land
+  in `OCTOVERSE/BEAT-LIBRARY/<producer>/` and need pCloud connected (STUDIO →
+  PCLOUD). BPM and key are read from file names and can be edited before
+  importing; every beat is then added like a normal ADD BEAT.
 - **Send a beat:** pick a recipient and get a link like
   `https://verse.octogvng.com/b/<token>`, one per recipient. The recipient
   needs no account.
